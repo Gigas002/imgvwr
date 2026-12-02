@@ -362,13 +362,13 @@ dependencies = [
 
 [[package]]
 name = "dav1d"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9adc599b1036b4c82f04a949dedcdcf8fe8a826ff44ffea2ce91a60c46eb17a0"
+checksum = "cf85b83c90fbff47fb6492cb6df4df72dcb26cf14e33e79840f8ccda82bb4674"
 dependencies = [
  "av-data",
  "bitflags",
- "dav1d-sys 0.9.0",
+ "dav1d-sys 0.9.1",
  "static_assertions",
 ]
 
@@ -384,9 +384,9 @@ dependencies = [
 
 [[package]]
 name = "dav1d-sys"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f5b14527fd151929d4e2610af9df12633b588a9a2e926d8b40b9bf1ddcbe366"
+checksum = "10a6d658b9c1a80d8ea5d574eb71d1ce6bd4949cd81994a625729d3874786a96"
 dependencies = [
  "libc",
  "system-deps 9.0.1",
@@ -856,7 +856,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 name = "libimgvwr"
 version = "1.2.0"
 dependencies = [
- "dav1d 0.12.0",
+ "dav1d 0.12.1",
  "image",
  "jxl",
  "memmap2",
