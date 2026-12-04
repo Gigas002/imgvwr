@@ -115,8 +115,7 @@ fn get_system_path_is_correct() {
 
 #[test]
 fn get_xdg_path_uses_xdg_config_home() {
-    unsafe { std::env::set_var("XDG_CONFIG_HOME", "/tmp/xdg") };
-    let path = Config::get_xdg_path().unwrap();
+    let path = Config::get_xdg_path(Some("/tmp/xdg".into())).unwrap();
     assert_eq!(
         path,
         std::path::PathBuf::from("/tmp/xdg/imgvwr/config.toml")
@@ -125,8 +124,7 @@ fn get_xdg_path_uses_xdg_config_home() {
 
 #[test]
 fn get_home_path_uses_home() {
-    unsafe { std::env::set_var("HOME", "/tmp/home") };
-    let path = Config::get_home_path().unwrap();
+    let path = Config::get_home_path(Some("/tmp/home".into())).unwrap();
     assert_eq!(
         path,
         std::path::PathBuf::from("/tmp/home/.config/imgvwr/config.toml")

@@ -27,6 +27,7 @@ impl ShmPool {
             memfd_create(c"imgvwr-shm", MemfdFlags::CLOEXEC).map_err(io::Error::from)?;
         ftruncate(&fd, size as u64).map_err(io::Error::from)?;
         // SAFETY: the fd is valid and the mapping covers the full file.
+        #[allow(unsafe_code)]
         let mmap = unsafe { MmapMut::map_mut(&fd) }?;
         Ok(ShmPool { fd, mmap, size })
     }
@@ -39,6 +40,7 @@ impl ShmPool {
     pub fn resize(&mut self, new_size: usize) -> io::Result<()> {
         ftruncate(&self.fd, new_size as u64).map_err(io::Error::from)?;
         // SAFETY: fd is valid; new size matches the ftruncate above.
+        #[allow(unsafe_code)]
         let new_mmap = unsafe { MmapMut::map_mut(&self.fd) }?;
         self.mmap = new_mmap;
         self.size = new_size;

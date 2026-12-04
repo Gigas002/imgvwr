@@ -29,6 +29,9 @@ pub struct KeyboardState {
 /// Returns an error if the memory-map or keymap compilation fails.
 pub fn update_keymap(fd: OwnedFd, size: u32) -> io::Result<KeyboardState> {
     let context = xkb::Context::new(CONTEXT_NO_FLAGS);
+    // SAFETY: the compositor sent `fd` as a keymap of `size` bytes (wl_keyboard.keymap),
+    // which xkbcommon maps read-only for the call.
+    #[allow(unsafe_code)]
     let keymap = unsafe {
         xkb::Keymap::new_from_fd(
             &context,

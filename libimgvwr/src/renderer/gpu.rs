@@ -35,8 +35,11 @@ const CROP_MARGIN: f64 = 2.0;
 /// Errors produced during GPU initialisation.
 #[derive(Debug)]
 pub enum GpuError {
+    /// No GPU adapter (or surface) could be had.
     NoAdapter,
+    /// The adapter refused a device.
     DeviceError(wgpu::RequestDeviceError),
+    /// vello could not set up its renderer.
     Renderer(vello::Error),
 }
 
@@ -650,6 +653,7 @@ impl GpuContext {
             let window_handle = RawWindowHandle::Wayland(WaylandWindowHandle::new(surface_ptr));
 
             // SAFETY: caller guarantees the Wayland handles remain valid.
+            #[allow(unsafe_code)]
             let surface = unsafe {
                 instance
                     .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {

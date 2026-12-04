@@ -24,6 +24,7 @@
 
 #[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-gles")))]
 mod cpu;
+/// The GPU path: vello renders the frame, read back or presented on a dmabuf swapchain.
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
 pub mod gpu;
 #[cfg(test)]

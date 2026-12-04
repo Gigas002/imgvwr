@@ -225,6 +225,7 @@ fn load_jxl(path: &Path) -> Result<DynamicImage, LoadError> {
     feature = "apng"
 ))]
 pub struct AnimFrames {
+    /// Each frame with how long it shows.
     pub frames: Vec<(DynamicImage, Duration)>,
 }
 

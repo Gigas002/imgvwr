@@ -51,11 +51,24 @@ pub enum InputEvent {
     /// Vertical scroll in wheel notches (fractional for high-resolution
     /// wheels and touchpads). Positive = zoom in (scroll up).
     /// Carries the pointer position at the time of the event (surface coords).
-    Scroll { delta: f32, cursor: (f32, f32) },
+    Scroll {
+        /// Notches; positive zooms in.
+        delta: f32,
+        /// Where the pointer was, in surface coordinates.
+        cursor: (f32, f32),
+    },
     /// Left mouse button pressed (`true`) or released (`false`).
-    PointerButton { pressed: bool },
+    PointerButton {
+        /// Pressed, or released.
+        pressed: bool,
+    },
     /// Mouse moved while the button was held; delta in surface pixels.
-    PointerMotion { dx: f32, dy: f32 },
+    PointerMotion {
+        /// Horizontal move.
+        dx: f32,
+        /// Vertical move.
+        dy: f32,
+    },
 }
 
 /// Vertical scroll amounts of one `wl_pointer` frame.

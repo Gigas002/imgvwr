@@ -59,7 +59,7 @@ Unchanged: [README.md](../README.md).
 ### 1. The layered architecture
 
 - [x] 1.1 Dependencies updated, dependabot grouped (72346b4).
-- [ ] 1.2 Workspace lints; public items documented; libimgvwr's `Clock` and `Files` ports.
+- [x] 1.2 Workspace lints; public items documented; libimgvwr's `Clock` and `Files` ports.
 - [ ] 1.3 `imgvwr-wayland`: the Wayland module moves out of libimgvwr, with key names;
       bindings on plain key codes.
 - [ ] 1.4 libimgvwr hands out RGBA frames; `imgvwr-gui-ui`: the renderer on plain buffers,
@@ -73,3 +73,8 @@ Unchanged: [README.md](../README.md).
 ## Progress
 
 - 1.1 72346b4.
+- 1.2: `unsafe_code` is denied workspace-wide and allowed at the four sites that need it
+  (two shared-memory maps, the keymap, the GPU surface), each with its safety argument.
+  The config tests no longer set `HOME` and `XDG_CONFIG_HOME` in the test process: the
+  path functions take them. Deleting goes through `RealFiles` already; the clock is used
+  from step 1.5.

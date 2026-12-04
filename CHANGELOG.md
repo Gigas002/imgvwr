@@ -19,6 +19,7 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 - SHM frames are double-buffered and drawn on the compositor's frame callback ([`84c67ed`](https://github.com/Gigas002/imgvwr/commit/84c67ed), [@Gigas002](https://github.com/Gigas002))
 - `set_title` no longer needs the `decorations` feature ([`4dd9454`](https://github.com/Gigas002/imgvwr/commit/4dd9454), [@Gigas002](https://github.com/Gigas002))
 - updated vello to 0.12 ([`a83d822`](https://github.com/Gigas002/imgvwr/commit/a83d822), [@Gigas002](https://github.com/Gigas002))
+- added the `clock` (`Clock`, `SystemClock`, `ManualClock`) and `files` (`Files`, `RealFiles`) ports, which a frontend is tested through
 
 #### Fixed
 

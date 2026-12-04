@@ -15,9 +15,13 @@ use xkbcommon::xkb::{self, KEYSYM_NO_FLAGS};
 /// Actions that can be triggered by a key press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// Close the viewer.
     Quit,
+    /// Turn the image a quarter counter-clockwise.
     RotateLeft,
+    /// Turn the image a quarter clockwise.
     RotateRight,
+    /// Delete the image on screen from disk and show the next one.
     DeleteFile,
 }
 

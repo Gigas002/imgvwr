@@ -69,3 +69,14 @@ weekly pull request, and every GitHub Actions update into another. **Why**: one 
 request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
 pull requests of their own (more pull requests). **Cost**: a major that breaks the build
 holds the whole group until it's fixed in that pull request.
+
+## 2026-12-05 The migration (docs/PLAN.md milestone 1)
+
+### `unsafe` is denied, not forbidden
+
+**Decision**: the workspace denies `unsafe_code` instead of forbidding it, and the four
+places that need it (mapping the shared-memory pool twice, the keymap the compositor
+sends, the GPU surface on the Wayland handles) allow it with their safety argument.
+**Why**: `forbid` cannot be lifted where the platform needs it, and those calls have no
+safe form. **Alternatives**: no lint (any new `unsafe` goes unnoticed).
+

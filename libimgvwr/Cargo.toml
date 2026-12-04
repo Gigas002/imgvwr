@@ -42,3 +42,6 @@ mp4parse = { version = "0.17", optional = true, features = ["unstable-api"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true

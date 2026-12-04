@@ -14,6 +14,7 @@ use tracing::{debug, info, warn};
 use std::path::Path;
 
 use image::DynamicImage;
+use libimgvwr::files::{Files, RealFiles};
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
 use libimgvwr::renderer::gpu::GpuContext;
 use libimgvwr::{
@@ -296,7 +297,7 @@ fn on_delete_file(
     viewport: &mut ViewportState,
 ) -> EventOutcome {
     let path = navigator.current().to_path_buf();
-    match std::fs::remove_file(&path) {
+    match RealFiles.remove(&path) {
         Ok(()) => {
             info!(path = %path.display(), "deleted file");
             if navigator.remove_current().is_some()
