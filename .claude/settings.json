@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/gates.sh:*)",
+      "Bash(scripts/stress.sh:*)",
+      "Bash(scripts/coverage.sh:*)",
+      "Bash(scripts/measure.py:*)",
+      "Bash(scripts/check_crates.py:*)",
+      "Bash(python3 scripts/check_crates.py:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo doc:*)",
+      "Bash(cargo run:*)",
+      "Bash(cargo tree:*)",
+      "Bash(cargo metadata:*)",
+      "Bash(cargo deny check:*)",
+      "Bash(typos:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(cargo publish:*)"
+    ]
+  }
+}
