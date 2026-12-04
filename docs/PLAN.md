@@ -1,0 +1,75 @@
+# Plan: imgvwr
+
+## Goal
+
+Bring imgvwr onto the layered architecture of [ARCHITECTURE.md](ARCHITECTURE.md) (§0,
+"Migration pending") without changing anything a user sees: the same keys, mouse, window,
+frames pixel for pixel, config, flags and exit codes. Done when §0 lists no pending item
+and `scripts/gates.sh`, with the `crates` gate, passes.
+
+## Decisions
+
+Asked (the user, 2026-12-05, QA selector): the full migration, not boundaries only;
+dependencies to their latest versions, majors included; dependabot groups all updates
+into one pull request.
+
+Chosen (details in [DECISIONS.md](DECISIONS.md)):
+
+- Key names are the platform's: resolving `"bracketleft"` to a keysym (xkbcommon) moves
+  to `imgvwr-wayland`; libimgvwr's bindings map plain key codes to actions.
+- The renderer moves to `imgvwr-gui-ui` and works on plain RGBA buffers: libimgvwr hands
+  out decoded frames as its own RGBA type, so neither the design system nor the binary
+  needs `image`. The CPU path resizes with the same arithmetic as `image`'s
+  `imageops::resize`, which it already reimplements for regions.
+- The loop's ports: the window (the platform's events, size, frame pacing, presenting
+  pixels, the title), a `Clock` for animations, and a `Files` port for deleting.
+
+## Interface
+
+Unchanged: [README.md](../README.md).
+
+## Architecture
+
+| Crate | Module | Responsibility |
+| ----- | ------ | -------------- |
+| libimgvwr | `loader/` | Decoding stills and animations into RGBA frames |
+| libimgvwr | `navigator/`, `viewport/`, `keybinds/` | As today; bindings on plain key codes |
+| libimgvwr | `clock/`, `files/` | The `Clock` and `Files` ports |
+| imgvwr-wayland | (from `libimgvwr/src/wayland`) | The connection, the window, shm and dmabuf handles, input as plain events, key names |
+| imgvwr-gui-ui | `renderer/` (from `libimgvwr/src/renderer`) | An RGBA image drawn scaled, rotated and shifted into an ARGB8888 frame, on the CPU or the GPU (vello) |
+| imgvwr | `ui/` | The loop over its ports |
+| imgvwr | `screens/viewer/` | State and what input does; `view_model/` (title, fit, filter, frame); `view/` (the renderer) |
+| imgvwr | `app/` | Connecting, the GPU context, the screen run in the loop |
+| imgvwr | `cli/`, `config/`, `settings/`, `logger/`, `completions/` | As today |
+
+**Crate rules**: [CRATES.md](CRATES.md) as agreed; no change.
+
+**Screens**: one, the viewer.
+
+## Risks and unknowns
+
+| Risk | Check | Decides |
+| ---- | ----- | ------- |
+| The split changes what is drawn | 216 scripted sessions (6 looks: antialiasing off and each filter; 12 scripts of keys, scrolls, drags, resizes, deletions; 3 window sizes; 8 formats and a broken file), on the CPU: every frame's hash, the title, the scale, offset and rotation, before and after | Nothing ships until they're identical |
+| vello is not bit-deterministic | 150 GPU frames read back twice from the old code differ by at most 1 per channel on ≤ 0.01 % of bytes; after the refactor, the same tolerance | Same |
+| Holding every image as RGBA costs memory (RGB and grey images grow) | `scripts/measure.py` peak RSS on a large JPEG, before and after | Kept if within a third; else frames keep their decoded format |
+
+## Milestones and steps
+
+### 1. The layered architecture
+
+- [x] 1.1 Dependencies updated, dependabot grouped (72346b4).
+- [ ] 1.2 Workspace lints; public items documented; libimgvwr's `Clock` and `Files` ports.
+- [ ] 1.3 `imgvwr-wayland`: the Wayland module moves out of libimgvwr, with key names;
+      bindings on plain key codes.
+- [ ] 1.4 libimgvwr hands out RGBA frames; `imgvwr-gui-ui`: the renderer on plain buffers,
+      without `image`. Done when the CPU frames are identical and the GPU frames within
+      the noise.
+- [ ] 1.5 The loop with its ports in `ui/`, `screens/viewer` as state + view model + view,
+      `app/`, the fakes. Done when the frames are identical.
+- [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
+      Migration pending emptied.
+
+## Progress
+
+- 1.1 72346b4.
