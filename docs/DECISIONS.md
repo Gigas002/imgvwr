@@ -61,3 +61,11 @@ inside and break on every refactor; fakes are asserted on results.
 selector, each option with its pros and cons, the recommended one first (AGENTS.md rule
 9); a point enters the docs only once agreed there (rule 12). **Why**: the user decides
 what matters once, with the trade-offs in view, instead of finding a guess in the code.
+
+### Dependabot: one grouped pull request
+
+**Decision** (the user): dependabot groups every Cargo update, majors included, into one
+weekly pull request, and every GitHub Actions update into another. **Why**: one pull
+request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
+pull requests of their own (more pull requests). **Cost**: a major that breaks the build
+holds the whole group until it's fixed in that pull request.
