@@ -1,10 +1,18 @@
+//! imgvwr: a minimal Wayland image viewer. Shows the images given (or a folder's), steps
+//! through them with the arrow keys, zooms with the wheel, pans by dragging, rotates and
+//! deletes with keys.
+
 mod app;
 mod cli;
 #[cfg(feature = "completions")]
 mod completions;
 mod config;
 mod logger;
+mod screens;
 mod settings;
+#[cfg(test)]
+mod testing;
+mod ui;
 
 use std::process::ExitCode;
 

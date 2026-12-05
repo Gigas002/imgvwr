@@ -1,4 +1,4 @@
-name: fmt and clippy
+name: fmt, crates and clippy
 
 on:
   push:
@@ -20,6 +20,15 @@ jobs:
           components: rustfmt
       - name: Check formatting
         run: cargo fmt --all -- --check
+
+  crates:
+    # The crate rules of docs/CRATES.md (scripts/check_crates.py).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check the crate rules
+        run: python3 scripts/check_crates.py
 
   clippy:
     strategy:

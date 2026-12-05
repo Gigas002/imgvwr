@@ -11,8 +11,8 @@ fn load_png_4x4() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(png_bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!(img.width(), 4);
-    assert_eq!(img.height(), 4);
+    assert_eq!(img.width, 4);
+    assert_eq!(img.height, 4);
 }
 
 #[cfg(feature = "jpeg")]
@@ -22,8 +22,8 @@ fn load_jpeg_4x4() {
     let mut tmp = Builder::new().suffix(".jpg").tempfile().unwrap();
     tmp.write_all(jpeg_bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!(img.width(), 4);
-    assert_eq!(img.height(), 4);
+    assert_eq!(img.width, 4);
+    assert_eq!(img.height, 4);
 }
 
 #[cfg(feature = "webp")]
@@ -33,8 +33,8 @@ fn load_webp_4x4() {
     let mut tmp = Builder::new().suffix(".webp").tempfile().unwrap();
     tmp.write_all(webp_bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!(img.width(), 4);
-    assert_eq!(img.height(), 4);
+    assert_eq!(img.width, 4);
+    assert_eq!(img.height, 4);
 }
 
 #[cfg(feature = "avif")]
@@ -44,8 +44,8 @@ fn load_avif_4x4() {
     let mut tmp = Builder::new().suffix(".avif").tempfile().unwrap();
     tmp.write_all(avif_bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!(img.width(), 4);
-    assert_eq!(img.height(), 4);
+    assert_eq!(img.width, 4);
+    assert_eq!(img.height, 4);
 }
 
 #[cfg(feature = "jxl")]
@@ -55,8 +55,8 @@ fn load_jxl_4x4() {
     let mut tmp = Builder::new().suffix(".jxl").tempfile().unwrap();
     tmp.write_all(jxl_bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!(img.width(), 4);
-    assert_eq!(img.height(), 4);
+    assert_eq!(img.width, 4);
+    assert_eq!(img.height, 4);
 }
 
 #[cfg(feature = "gif")]
@@ -67,8 +67,8 @@ fn load_gif_animated_4x4() {
     tmp.write_all(gif_bytes).unwrap();
     let result = super::load_gif_frames(tmp.path()).unwrap();
     assert_eq!(result.frames.len(), 2);
-    assert_eq!(result.frames[0].0.width(), 4);
-    assert_eq!(result.frames[0].0.height(), 4);
+    assert_eq!(result.frames[0].0.width, 4);
+    assert_eq!(result.frames[0].0.height, 4);
 }
 
 #[cfg(feature = "jxl-anim")]
@@ -79,8 +79,8 @@ fn load_jxl_anim_4x4() {
     tmp.write_all(jxl_bytes).unwrap();
     let result = super::load_jxl_anim_frames(tmp.path()).unwrap();
     assert!(!result.frames.is_empty());
-    assert_eq!(result.frames[0].0.width(), 4);
-    assert_eq!(result.frames[0].0.height(), 4);
+    assert_eq!(result.frames[0].0.width, 4);
+    assert_eq!(result.frames[0].0.height, 4);
 }
 
 #[cfg(feature = "avif-anim")]
@@ -91,8 +91,8 @@ fn load_avif_anim_4x4() {
     tmp.write_all(avif_bytes).unwrap();
     let result = super::load_avif_anim_frames(tmp.path()).unwrap();
     assert!(!result.frames.is_empty());
-    assert_eq!(result.frames[0].0.width(), 4);
-    assert_eq!(result.frames[0].0.height(), 4);
+    assert_eq!(result.frames[0].0.width, 4);
+    assert_eq!(result.frames[0].0.height, 4);
 }
 
 #[cfg(feature = "apng")]
@@ -103,8 +103,8 @@ fn load_apng_anim_4x4() {
     tmp.write_all(png_bytes).unwrap();
     let result = super::load_apng_frames(tmp.path()).unwrap();
     assert_eq!(result.frames.len(), 2);
-    assert_eq!(result.frames[0].0.width(), 4);
-    assert_eq!(result.frames[0].0.height(), 4);
+    assert_eq!(result.frames[0].0.width, 4);
+    assert_eq!(result.frames[0].0.height, 4);
 }
 
 #[cfg(feature = "webp-anim")]
@@ -115,8 +115,8 @@ fn load_webp_anim_4x4() {
     tmp.write_all(webp_bytes).unwrap();
     let result = super::load_webp_anim_frames(tmp.path()).unwrap();
     assert_eq!(result.frames.len(), 2);
-    assert_eq!(result.frames[0].0.width(), 4);
-    assert_eq!(result.frames[0].0.height(), 4);
+    assert_eq!(result.frames[0].0.width, 4);
+    assert_eq!(result.frames[0].0.height, 4);
 }
 
 #[test]
@@ -136,9 +136,9 @@ fn load_png_grayscale() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (4, 4));
+    assert_eq!((img.width, img.height), (4, 4));
     // Grayscale pixels should have equal R, G, B channels when converted to RGBA.
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px[0], px[1]);
     assert_eq!(px[1], px[2]);
 }
@@ -151,9 +151,9 @@ fn load_png_palette() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (4, 4));
+    assert_eq!((img.width, img.height), (4, 4));
     // Palette index 0 was set to pure red.
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px[0], 255); // R
     assert_eq!(px[1], 0); // G
     assert_eq!(px[2], 0); // B
@@ -166,9 +166,9 @@ fn load_png_rgb_no_alpha() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (4, 4));
+    assert_eq!((img.width, img.height), (4, 4));
     // Solid red with no alpha channel; converted pixel must have A = 255.
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px, [255, 0, 0, 255]);
 }
 
@@ -179,8 +179,8 @@ fn load_png_fully_transparent() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (4, 4));
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    assert_eq!((img.width, img.height), (4, 4));
+    let px = img.pixel(0, 0);
     assert_eq!(px[3], 0); // fully transparent
 }
 
@@ -192,8 +192,8 @@ fn load_png_pixel_channel_order() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (1, 1));
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    assert_eq!((img.width, img.height), (1, 1));
+    let px = img.pixel(0, 0);
     assert_eq!(px, [255, 0, 0, 255]);
 }
 
@@ -205,8 +205,8 @@ fn load_webp_pixel_channel_order() {
     let mut tmp = Builder::new().suffix(".webp").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (1, 1));
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    assert_eq!((img.width, img.height), (1, 1));
+    let px = img.pixel(0, 0);
     assert_eq!(px, [255, 0, 0, 255]);
 }
 
@@ -217,7 +217,7 @@ fn load_webp_grayscale() {
     let mut tmp = Builder::new().suffix(".webp").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px[0], px[1], "R should equal G for grayscale");
     assert_eq!(px[1], px[2], "G should equal B for grayscale");
     assert_eq!(px[3], 255, "opaque");
@@ -232,7 +232,7 @@ fn load_jpeg_grayscale() {
     let mut tmp = Builder::new().suffix(".jpg").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px[0], px[1], "R should equal G for grayscale");
     assert_eq!(px[1], px[2], "G should equal B for grayscale");
     assert_eq!(px[3], 255, "JPEG has no alpha; must be fully opaque");
@@ -246,9 +246,9 @@ fn load_jpeg_opaque() {
     let mut tmp = Builder::new().suffix(".jpg").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    for y in 0..img.height() {
-        for x in 0..img.width() {
-            let px = img.to_rgba8().get_pixel(x, y).0;
+    for y in 0..img.height {
+        for x in 0..img.width {
+            let px = img.pixel(x, y);
             assert_eq!(px[3], 255, "pixel ({x},{y}) alpha should be 255");
         }
     }
@@ -262,7 +262,7 @@ fn load_jpeg_approximate_color() {
     let mut tmp = Builder::new().suffix(".jpg").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert!(px[0] > 200, "red channel should dominate (got {})", px[0]);
     assert!(px[1] < 40, "green should be low (got {})", px[1]);
     assert!(px[2] < 40, "blue should be low (got {})", px[2]);
@@ -278,7 +278,7 @@ fn load_avif_grayscale() {
     let mut tmp = Builder::new().suffix(".avif").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px[0], px[1], "R should equal G for grayscale");
     assert_eq!(px[1], px[2], "G should equal B for grayscale");
     assert_eq!(px[3], 255, "opaque");
@@ -291,9 +291,9 @@ fn load_avif_opaque() {
     let mut tmp = Builder::new().suffix(".avif").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    for y in 0..img.height() {
-        for x in 0..img.width() {
-            assert_eq!(img.to_rgba8().get_pixel(x, y).0[3], 255);
+    for y in 0..img.height {
+        for x in 0..img.width {
+            assert_eq!(img.pixel(x, y)[3], 255);
         }
     }
 }
@@ -307,7 +307,7 @@ fn load_avif_pixel_channel_order() {
     let mut tmp = Builder::new().suffix(".avif").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert!(
         px[0] > px[1] && px[0] > px[2],
         "R should dominate (got {px:?})"
@@ -325,7 +325,7 @@ fn load_jxl_grayscale() {
     let mut tmp = Builder::new().suffix(".jxl").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(px[0], px[1], "R should equal G for grayscale");
     assert_eq!(px[1], px[2], "G should equal B for grayscale");
 }
@@ -337,7 +337,7 @@ fn load_jxl_pixel_channel_order() {
     let mut tmp = Builder::new().suffix(".jxl").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    let px = img.pixel(0, 0);
     assert_eq!(
         px,
         [255, 0, 0, 255],
@@ -356,8 +356,8 @@ fn load_gif_frame_pixel_values() {
     tmp.write_all(bytes).unwrap();
     let result = super::load_gif_frames(tmp.path()).unwrap();
     assert_eq!(result.frames.len(), 2);
-    let f0 = result.frames[0].0.to_rgba8().get_pixel(0, 0).0;
-    let f1 = result.frames[1].0.to_rgba8().get_pixel(0, 0).0;
+    let f0 = result.frames[0].0.pixel(0, 0);
+    let f1 = result.frames[1].0.pixel(0, 0);
     assert_eq!(f0, [255, 0, 0, 255], "frame 0 should be red");
     assert_eq!(f1, [0, 0, 255, 255], "frame 1 should be blue");
 }
@@ -371,8 +371,8 @@ fn load_apng_frame_pixel_values() {
     tmp.write_all(bytes).unwrap();
     let result = super::load_apng_frames(tmp.path()).unwrap();
     assert_eq!(result.frames.len(), 2);
-    let f0 = result.frames[0].0.to_rgba8().get_pixel(0, 0).0;
-    let f1 = result.frames[1].0.to_rgba8().get_pixel(0, 0).0;
+    let f0 = result.frames[0].0.pixel(0, 0);
+    let f1 = result.frames[1].0.pixel(0, 0);
     assert_eq!(f0, [255, 0, 0, 255], "frame 0 should be red");
     assert_eq!(f1, [0, 0, 255, 255], "frame 1 should be blue");
 }
@@ -386,8 +386,8 @@ fn load_webp_anim_frame_colors() {
     tmp.write_all(bytes).unwrap();
     let result = super::load_webp_anim_frames(tmp.path()).unwrap();
     assert_eq!(result.frames.len(), 2);
-    let f0 = result.frames[0].0.to_rgba8().get_pixel(0, 0).0;
-    let f1 = result.frames[1].0.to_rgba8().get_pixel(0, 0).0;
+    let f0 = result.frames[0].0.pixel(0, 0);
+    let f1 = result.frames[1].0.pixel(0, 0);
     assert!(
         f0[0] > 250 && f0[1] <= 4 && f0[2] <= 4,
         "frame 0 should be ~red, got {f0:?}"
@@ -407,12 +407,8 @@ fn load_avif_anim_frames_distinct_colors() {
     tmp.write_all(bytes).unwrap();
     let result = super::load_avif_anim_frames(tmp.path()).unwrap();
     assert!(result.frames.len() >= 2);
-    let f0 = result.frames[0].0.to_rgba8().get_pixel(0, 0).0;
-    let f1 = result.frames[result.frames.len() - 1]
-        .0
-        .to_rgba8()
-        .get_pixel(0, 0)
-        .0;
+    let f0 = result.frames[0].0.pixel(0, 0);
+    let f1 = result.frames[result.frames.len() - 1].0.pixel(0, 0);
     assert_ne!(
         f0[..3],
         f1[..3],
@@ -428,12 +424,8 @@ fn load_jxl_anim_frames_distinct_colors() {
     tmp.write_all(bytes).unwrap();
     let result = super::load_jxl_anim_frames(tmp.path()).unwrap();
     assert!(result.frames.len() >= 2);
-    let f0 = result.frames[0].0.to_rgba8().get_pixel(0, 0).0;
-    let f1 = result.frames[result.frames.len() - 1]
-        .0
-        .to_rgba8()
-        .get_pixel(0, 0)
-        .0;
+    let f0 = result.frames[0].0.pixel(0, 0);
+    let f1 = result.frames[result.frames.len() - 1].0.pixel(0, 0);
     assert_ne!(
         f0[..3],
         f1[..3],
@@ -454,8 +446,8 @@ fn load_png_16bit_does_not_panic() {
     let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let img = load(tmp.path()).unwrap();
-    assert_eq!((img.width(), img.height()), (4, 4));
-    let px = img.to_rgba8().get_pixel(0, 0).0;
+    assert_eq!((img.width, img.height), (4, 4));
+    let px = img.pixel(0, 0);
     assert!(
         px[0] > px[1] && px[0] > px[2],
         "red should dominate after downsampling"

@@ -1,12 +1,12 @@
-//! Rendering pipeline: transforms a [`DynamicImage`] into a
-//! Wayland-compatible ARGB8888 pixel buffer.
+//! Rendering pipeline: draws an RGBA [`Image`] into a Wayland-compatible
+//! ARGB8888 pixel buffer.
 //!
 //! Without a GPU feature the pipeline is fully CPU-based:
 //! 1. Work out which part of the scaled, rotated image lands in the
 //!    `dst_w × dst_h` window once centred and shifted by `viewport.offset`.
 //! 2. Produce only that part: zoomed out, crop it from a scaled copy cached
 //!    while the image and scale stay the same; zoomed in, resample just that
-//!    region from the source with the `imageops::resize` filters.
+//!    region from the source with the same filters.
 //! 3. Rotate it if `viewport.rotation != 0` and blit it into the buffer.
 //!    Pixels outside the image stay black.
 //! 4. Convert each pixel from RGBA to little-endian ARGB8888
@@ -24,45 +24,15 @@
 
 #[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-gles")))]
 mod cpu;
+/// The GPU path: vello renders the frame, read back or presented on a dmabuf swapchain.
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
 pub mod gpu;
 #[cfg(test)]
 mod tests;
 
-use image::{DynamicImage, imageops};
+mod pixels;
 
-use crate::viewport::ViewportState;
-
-/// Scaling filter applied during image resize.
-///
-/// Maps 1-to-1 onto [`image::imageops::FilterType`]; exposed here so callers
-/// don't need to depend on `image` directly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FilterMethod {
-    /// Nearest-neighbour — fastest, pixelated at high zoom.
-    Nearest,
-    /// Bilinear interpolation.
-    Triangle,
-    /// Catmull-Rom cubic spline.
-    CatmullRom,
-    /// Gaussian blur kernel.
-    Gaussian,
-    /// Lanczos with window 3 — best quality, slowest.
-    #[default]
-    Lanczos3,
-}
-
-impl From<FilterMethod> for imageops::FilterType {
-    fn from(f: FilterMethod) -> imageops::FilterType {
-        match f {
-            FilterMethod::Nearest => imageops::FilterType::Nearest,
-            FilterMethod::Triangle => imageops::FilterType::Triangle,
-            FilterMethod::CatmullRom => imageops::FilterType::CatmullRom,
-            FilterMethod::Gaussian => imageops::FilterType::Gaussian,
-            FilterMethod::Lanczos3 => imageops::FilterType::Lanczos3,
-        }
-    }
-}
+use crate::{FilterMethod, Image, View};
 
 /// Render `src` into a `dst_w × dst_h` ARGB8888 pixel buffer.
 ///
@@ -80,8 +50,8 @@ impl From<FilterMethod> for imageops::FilterType {
 /// the GPU by vello and read back; `gpu` caches per-image state between calls.
 /// If vello fails, the error is logged and a transparent frame is returned.
 pub fn render(
-    src: &DynamicImage,
-    viewport: &ViewportState,
+    src: Image<'_>,
+    viewport: &View,
     dst_w: u32,
     dst_h: u32,
     filter: FilterMethod,

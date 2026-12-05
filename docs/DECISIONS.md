@@ -1,0 +1,123 @@
+# Decisions
+
+Why imgvwr is the way it is. One entry per decision: dependencies above all
+(ARCHITECTURE.md §10.2), but also layouts, formats and trade-offs a newcomer would
+question. Newest last. When a decision is reversed, add a new entry and point the old one
+to it; don't delete history.
+
+Format:
+
+```markdown
+## <YYYY-MM-DD> <short title>
+
+**Decision**: <what>. **Why**: <the reason, the constraint>. **Alternatives**: <what else
+was considered, and why not>. **Cost**: <weight, binary size, lock-in>, if any.
+```
+
+---
+
+## 2026-12-05 The target architecture, from the rust template
+
+### Layers and crate rules
+
+**Decision** (the user, through the QA selector): imgvwr follows the rust template's
+layers (ARCHITECTURE.md §1.1): `libimgvwr` holds the domain and the use cases together
+(one frontend shares them, so a separate use-case crate would add nothing yet); the look
+is the design system `imgvwr-gui-ui`; the Wayland connection is the platform crate
+`imgvwr-wayland`. The crate rules are [CRATES.md](CRATES.md), checked by the template's
+`scripts/check_crates.py`; the crates stay at the repository root and keep their names.
+**Why**: the frontends only read input and draw, so behaviour is the same everywhere and
+tested without a UI; the compiler enforces the boundaries. **Alternatives**: moving every
+crate into `crates/` (path churn for CI and packaging), a use-case crate in every
+repository (busywork for one frontend). **Cost**: the refactor in ARCHITECTURE.md §0.
+
+### UI: design system, screens as state + view model + view
+
+**Decision** (the user): the UI's look lives in its own design system crate (tokens, atoms,
+molecules; plain values, no domain), and each screen is state, a pure view model and a pure
+view; widgets are props and render (ARCHITECTURE.md §4.1). **Why**: what a screen says is
+tested without a terminal, its layout from a view model built by hand; the look is set in
+one place. **Alternatives**: a design-system module inside the frontend (nothing stops
+domain types leaking in), draw functions reading state directly (every test through the
+screen).
+
+### The Wayland connection in a platform crate
+
+**Decision** (the user): the Wayland connection, surfaces, buffers, outputs and input are
+`imgvwr-wayland`, a library of their own: neither in the headless `libimgvwr` nor in the binary
+(ARCHITECTURE.md §4.1). **Why**: the domain stays testable without a compositor, and the
+protocol plumbing, the look and the screens change and are tested apart. **Alternatives**:
+Wayland in the library (not headless), or in the binary (protocol, look and screens mixed).
+
+### Fakes at ports, no mock library
+
+**Decision**: what tests can't use for real (time, input, a terminal, a service) sits behind
+a port with a hand-written fake (ARCHITECTURE.md §7.7). **Why**: mocks pin how code works
+inside and break on every refactor; fakes are asserted on results.
+
+### Questions through the QA selector, up front
+
+**Decision** (the user): agents ask every open question before a job, in the question
+selector, each option with its pros and cons, the recommended one first (AGENTS.md rule
+9); a point enters the docs only once agreed there (rule 12). **Why**: the user decides
+what matters once, with the trade-offs in view, instead of finding a guess in the code.
+
+### Dependabot: one grouped pull request
+
+**Decision** (the user): dependabot groups every Cargo update, majors included, into one
+weekly pull request, and every GitHub Actions update into another. **Why**: one pull
+request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
+pull requests of their own (more pull requests). **Cost**: a major that breaks the build
+holds the whole group until it's fixed in that pull request.
+
+## 2026-12-05 The migration (docs/PLAN.md milestone 1)
+
+### `unsafe` is denied, not forbidden
+
+**Decision**: the workspace denies `unsafe_code` instead of forbidding it, and the four
+places that need it (mapping the shared-memory pool twice, the keymap the compositor
+sends, the GPU surface on the Wayland handles) allow it with their safety argument.
+**Why**: `forbid` cannot be lifted where the platform needs it, and those calls have no
+safe form. **Alternatives**: no lint (any new `unsafe` goes unnoticed).
+
+### Key names are the platform's
+
+**Decision**: resolving a key name from the config (`"bracketleft"`, `"["`) to a keysym
+lives in `imgvwr-wayland` (`keys`), and input events carry the raw keysym; libimgvwr's
+bindings map plain `Key` codes to actions. **Why**: xkbcommon is the platform's library
+(CRATES.md), and what a key does is domain, whatever the platform calls it.
+**Alternatives**: libimgvwr keeping xkbcommon for names (the headless crate would link the
+keyboard library).
+
+### The renderer draws plain RGBA buffers
+
+**Decision**: `imgvwr-gui-ui` draws an `Image` (width, height, RGBA8 bytes) placed by a
+`View`; libimgvwr decodes into its own RGBA `Bitmap`; neither the design system nor the
+binary uses `image`. The CPU path's full resize is its own resampler, which matched
+`imageops::resize` byte for byte when it moved. **Why**: `image` is the domain's
+(CRATES.md), and a design system takes plain values. **Alternatives**: allowing `image`
+in the design system (the look would depend on the decoder), keeping frames in their
+decoded format (a pixel type per format in the renderer). **Cost**: an RGB image takes a
+third more memory (measured: 151 → 177 MB peak for a 24 MP JPEG).
+
+### The loop's ports: a window and a renderer
+
+**Decision**: `ui::run` takes a `Window` (dispatch, input, size, frame pacing, title,
+committing shared-memory frames; `WaylandContext` implements it) and a `Renderer` (draws a
+`FrameVm` onto the window), plus the `Clock` and `Files` ports. The app picks the renderer
+for the build: CPU into shared memory, GPU read back into shared memory, or the dmabuf
+swapchain. **Why**: the three drawing paths differ only in where pixels go, so one port
+keeps the loop and the screen free of the build's features, and a recording fake tests
+them. **Alternatives**: one port per path (the loop would branch on features again); the
+renderer as part of the window (the platform crate would depend on the design system).
+
+### The GPU tests take turns across processes
+
+**Decision**: the GPU render tests hold an exclusive lock on a file in the system's temp
+directory while their context exists. **Why**: `scripts/stress.sh` runs every test
+binary at once, and a vello context per test ran a 6 GB GPU out of memory (9 of 80 runs
+failed; the code before the refactor failed the same way). **Alternatives**: one context
+per process (still one per process at once, and a failed render broke the others: 11
+failures); treating out of memory as "no GPU" (it would hide real failures). **Cost**:
+the GPU tests run one at a time across processes.
+

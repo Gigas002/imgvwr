@@ -37,6 +37,12 @@ jobs:
       - name: Generate coverage report (libimgvwr)
         run: |
           cargo llvm-cov --all-features -p libimgvwr --lcov --output-path lcov-libimgvwr.info
+      - name: Generate coverage report (imgvwr-wayland)
+        run: |
+          cargo llvm-cov --all-features -p imgvwr-wayland --lcov --output-path lcov-imgvwr-wayland.info
+      - name: Generate coverage report (imgvwr-gui-ui)
+        run: |
+          cargo llvm-cov --all-features -p imgvwr-gui-ui --lcov --output-path lcov-imgvwr-gui-ui.info
       - name: Generate coverage report (imgvwr)
         run: |
           cargo llvm-cov --all-features -p imgvwr --lcov --output-path lcov-imgvwr.info
@@ -46,6 +52,26 @@ jobs:
           files: ./lcov-libimgvwr.info
           flags: libimgvwr
           name: libimgvwr
+          fail_ci_if_error: false
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload imgvwr-wayland coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./lcov-imgvwr-wayland.info
+          flags: imgvwr-wayland
+          name: imgvwr-wayland
+          fail_ci_if_error: false
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload imgvwr-gui-ui coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./lcov-imgvwr-gui-ui.info
+          flags: imgvwr-gui-ui
+          name: imgvwr-gui-ui
           fail_ci_if_error: false
           verbose: true
         env:

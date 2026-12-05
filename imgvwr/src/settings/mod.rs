@@ -3,10 +3,9 @@ mod tests;
 
 use std::path::PathBuf;
 
-use libimgvwr::{
-    keybinds::{KeybindMap, Keysym, keysym_from_str},
-    renderer,
-};
+use imgvwr_gui_ui as renderer;
+use imgvwr_wayland::keys::keysym_from_str;
+use libimgvwr::keybinds::{Key, KeybindMap};
 
 use crate::{
     cli::Cli,
@@ -22,8 +21,8 @@ pub(crate) struct AppSettings {
     pub(crate) scale_step: f32,
     pub(crate) filter: renderer::FilterMethod,
     pub(crate) keybind_map: KeybindMap,
-    pub(crate) key_left: Keysym,
-    pub(crate) key_right: Keysym,
+    pub(crate) key_left: Key,
+    pub(crate) key_right: Key,
     pub(crate) log_level: String,
 }
 
@@ -62,8 +61,8 @@ impl AppSettings {
                     .unwrap_or(&FilterMethod::Nearest),
             ),
             keybind_map: build_keybind_map(&keybindings, problems),
-            key_left: keysym_from_str("Left").expect("Left keysym must resolve"),
-            key_right: keysym_from_str("Right").expect("Right keysym must resolve"),
+            key_left: Key(keysym_from_str("Left").expect("Left keysym must resolve")),
+            key_right: Key(keysym_from_str("Right").expect("Right keysym must resolve")),
             log_level: log_level(cli.log_level.clone().or(logging.level), problems),
         }
     }
@@ -136,8 +135,8 @@ fn to_render_filter(f: &FilterMethod) -> renderer::FilterMethod {
 #[cfg(feature = "keybinds")]
 fn build_keybind_map(keybindings: &Keybindings, problems: &mut Vec<String>) -> KeybindMap {
     let mut key = |action: &str, name: Option<&str>, fallback: &str| {
-        let fallback_sym = keysym_from_str(fallback).expect("fallback keysym must resolve");
-        match name.map(keysym_from_str) {
+        let fallback_sym = Key(keysym_from_str(fallback).expect("fallback keysym must resolve"));
+        match name.map(|name| keysym_from_str(name).map(Key)) {
             Some(Ok(sym)) => sym,
             Some(Err(e)) => {
                 problems.push(format!("keybindings.{action}: {e}; using `{fallback}`"));
@@ -165,9 +164,9 @@ fn build_keybind_map(keybindings: &Keybindings, problems: &mut Vec<String>) -> K
 #[cfg(not(feature = "keybinds"))]
 fn build_keybind_map(_keybindings: &Keybindings, _problems: &mut Vec<String>) -> KeybindMap {
     KeybindMap::new(
-        keysym_from_str("q").expect("q keysym must resolve"),
-        keysym_from_str("bracketleft").expect("bracketleft keysym must resolve"),
-        keysym_from_str("bracketright").expect("bracketright keysym must resolve"),
-        keysym_from_str("Delete").expect("Delete keysym must resolve"),
+        Key(keysym_from_str("q").expect("q keysym must resolve")),
+        Key(keysym_from_str("bracketleft").expect("bracketleft keysym must resolve")),
+        Key(keysym_from_str("bracketright").expect("bracketright keysym must resolve")),
+        Key(keysym_from_str("Delete").expect("Delete keysym must resolve")),
     )
 }

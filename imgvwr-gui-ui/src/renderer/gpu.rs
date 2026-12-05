@@ -15,15 +15,14 @@
 
 use std::sync::Arc;
 
-use image::{DynamicImage, RgbaImage};
 use vello::kurbo::{Affine, Point, Rect};
 use vello::peniko::{
     Blob, Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality,
 };
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 
-use super::FilterMethod;
-use crate::viewport::ViewportState;
+use super::pixels::Pixels;
+use crate::{FilterMethod, Image, View};
 
 /// Largest image side vello can place in its image atlas.
 pub(crate) const MAX_ATLAS_SIDE: u32 = 8192;
@@ -35,8 +34,11 @@ const CROP_MARGIN: f64 = 2.0;
 /// Errors produced during GPU initialisation.
 #[derive(Debug)]
 pub enum GpuError {
+    /// No GPU adapter (or surface) could be had.
     NoAdapter,
+    /// The adapter refused a device.
     DeviceError(wgpu::RequestDeviceError),
+    /// vello could not set up its renderer.
     Renderer(vello::Error),
 }
 
@@ -105,7 +107,7 @@ pub(crate) fn level_size(width: u32, height: u32, level: u32) -> (u32, u32) {
 /// art stays crisp. Odd edges reuse their last row or column. This is 7–11×
 /// faster than an `imageops::resize`, which used to delay the first frame of
 /// a large photo by 0.2–1.3 s.
-pub(crate) fn halve(src: &[u8], width: u32, height: u32, filter: FilterMethod) -> RgbaImage {
+pub(crate) fn halve(src: &[u8], width: u32, height: u32, filter: FilterMethod) -> Pixels {
     let (w, h) = (width as usize, height as usize);
     let (nw, nh) = (w.div_ceil(2).max(1), h.div_ceil(2).max(1));
     let stride = w * 4;
@@ -128,7 +130,11 @@ pub(crate) fn halve(src: &[u8], width: u32, height: u32, filter: FilterMethod) -
             }
         }
     }
-    RgbaImage::from_raw(nw as u32, nh as u32, out).expect("buffer matches its dimensions")
+    Pixels {
+        width: nw as u32,
+        height: nh as u32,
+        data: out,
+    }
 }
 
 /// Transform from source-image pixel space to window pixel space.
@@ -140,7 +146,7 @@ pub(crate) fn halve(src: &[u8], width: u32, height: u32, filter: FilterMethod) -
 pub(crate) fn image_transform(
     src_w: u32,
     src_h: u32,
-    viewport: &ViewportState,
+    viewport: &View,
     dst_w: u32,
     dst_h: u32,
 ) -> Affine {
@@ -218,13 +224,13 @@ struct SourceKey {
 }
 
 impl SourceKey {
-    fn new(src: &DynamicImage, filter: FilterMethod) -> Self {
-        let bytes = src.as_bytes();
+    fn new(src: Image<'_>, filter: FilterMethod) -> Self {
+        let bytes = src.pixels;
         Self {
             ptr: bytes.as_ptr() as usize,
             len: bytes.len(),
-            width: src.width(),
-            height: src.height(),
+            width: src.width,
+            height: src.height,
             filter,
         }
     }
@@ -244,13 +250,17 @@ struct SourceCache {
 }
 
 impl SourceCache {
-    fn prepare(&mut self, src: &DynamicImage, filter: FilterMethod) {
+    fn prepare(&mut self, src: Image<'_>, filter: FilterMethod) {
         let key = SourceKey::new(src, filter);
         if self.key == Some(key) {
             return;
         }
         self.key = Some(key);
-        self.levels = vec![rgba_image_data(src.to_rgba8())];
+        self.levels = vec![rgba_image_data(Pixels {
+            width: src.width,
+            height: src.height,
+            data: src.pixels.to_vec(),
+        })];
         self.crop = None;
     }
 
@@ -273,10 +283,10 @@ impl SourceCache {
     }
 }
 
-fn rgba_image_data(img: RgbaImage) -> ImageData {
-    let (width, height) = img.dimensions();
+fn rgba_image_data(img: Pixels) -> ImageData {
+    let (width, height) = (img.width, img.height);
     ImageData {
-        data: Blob::new(Arc::new(img.into_raw())),
+        data: Blob::new(Arc::new(img.data)),
         format: ImageFormat::Rgba8,
         alpha_type: ImageAlphaType::Alpha,
         width,
@@ -285,7 +295,7 @@ fn rgba_image_data(img: RgbaImage) -> ImageData {
 }
 
 /// Copy the `rect` region out of RGBA8 `data`.
-fn crop_rgba(data: &ImageData, (x, y, w, h): CropRect) -> RgbaImage {
+fn crop_rgba(data: &ImageData, (x, y, w, h): CropRect) -> Pixels {
     let stride = data.width as usize * 4;
     let bytes = data.data.data();
     let mut out = Vec::with_capacity(w as usize * h as usize * 4);
@@ -293,7 +303,11 @@ fn crop_rgba(data: &ImageData, (x, y, w, h): CropRect) -> RgbaImage {
         let start = row as usize * stride + x as usize * 4;
         out.extend_from_slice(&bytes[start..start + w as usize * 4]);
     }
-    RgbaImage::from_raw(w, h, out).expect("crop buffer matches its dimensions")
+    Pixels {
+        width: w,
+        height: h,
+        data: out,
+    }
 }
 
 // ─── GpuContext ───────────────────────────────────────────────────────────────
@@ -384,8 +398,8 @@ impl GpuContext {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_to_target(
         &mut self,
-        src: &DynamicImage,
-        viewport: &ViewportState,
+        src: Image<'_>,
+        viewport: &View,
         dst_w: u32,
         dst_h: u32,
         filter: FilterMethod,
@@ -432,8 +446,8 @@ impl GpuContext {
     /// Encode the image draw for this frame into `self.scene`.
     fn build_scene(
         &mut self,
-        src: &DynamicImage,
-        viewport: &ViewportState,
+        src: Image<'_>,
+        viewport: &View,
         dst_w: u32,
         dst_h: u32,
         filter: FilterMethod,
@@ -441,16 +455,16 @@ impl GpuContext {
         self.scene.reset();
         self.source.prepare(src, filter);
 
-        let to_window = image_transform(src.width(), src.height(), viewport, dst_w, dst_h);
+        let to_window = image_transform(src.width, src.height, viewport, dst_w, dst_h);
         let mut level = mip_level_for_scale(viewport.scale);
 
         loop {
-            let (lw, lh) = level_size(src.width(), src.height(), level);
+            let (lw, lh) = level_size(src.width, src.height, level);
             // Level pixels → source pixels → window pixels.
             let to_window = to_window
                 * Affine::scale_non_uniform(
-                    src.width() as f64 / lw as f64,
-                    src.height() as f64 / lh as f64,
+                    src.width as f64 / lw as f64,
+                    src.height as f64 / lh as f64,
                 );
 
             let fits_atlas = lw <= MAX_ATLAS_SIDE && lh <= MAX_ATLAS_SIDE;
@@ -624,8 +638,8 @@ impl GpuContext {
     /// Initialise a GPU context backed by a Wayland swapchain.
     ///
     /// `display_ptr` is the raw `*mut wl_display` and `surface_ptr` is the raw
-    /// `*mut wl_surface` obtained from [`crate::wayland::WaylandContext::display_ptr`] /
-    /// [`crate::wayland::WaylandContext::surface_ptr`]. Both must remain valid for the lifetime
+    /// `*mut wl_surface` obtained from `imgvwr_wayland::WaylandContext::display_ptr` /
+    /// `imgvwr_wayland::WaylandContext::surface_ptr`. Both must remain valid for the lifetime
     /// of this `GpuContext`.
     ///
     /// Returns `Err` if no suitable adapter or the swapchain cannot be
@@ -636,7 +650,7 @@ impl GpuContext {
         width: u32,
         height: u32,
     ) -> Result<Self, GpuError> {
-        use raw_window_handle::{
+        use wgpu::rwh::{
             RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
         };
 
@@ -650,6 +664,7 @@ impl GpuContext {
             let window_handle = RawWindowHandle::Wayland(WaylandWindowHandle::new(surface_ptr));
 
             // SAFETY: caller guarantees the Wayland handles remain valid.
+            #[allow(unsafe_code)]
             let surface = unsafe {
                 instance
                     .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
@@ -743,11 +758,11 @@ impl GpuContext {
     /// skipped. All other errors are returned to the caller.
     pub fn render_and_present(
         &mut self,
-        src: &image::DynamicImage,
-        viewport: &crate::viewport::ViewportState,
+        src: Image<'_>,
+        viewport: &View,
         dst_w: u32,
         dst_h: u32,
-        filter: super::FilterMethod,
+        filter: FilterMethod,
     ) -> Result<(), PresentError> {
         // Acquire swapchain frame. Inner block ensures `sc` is dropped before
         // any `&mut self` call (configure_surface).

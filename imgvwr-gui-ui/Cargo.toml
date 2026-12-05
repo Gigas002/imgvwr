@@ -1,0 +1,23 @@
+[package]
+name = "imgvwr-gui-ui"
+version.workspace = true
+description = "How the imgvwr image viewer draws an image: the CPU and GPU renderers"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Render on the GPU with vello, through Vulkan or GL ES.
+gpu-vulkan = ["dep:wgpu", "dep:vello", "dep:pollster", "dep:tracing", "wgpu/vulkan", "wgpu/wgsl"]
+gpu-gles = ["dep:wgpu", "dep:vello", "dep:pollster", "dep:tracing", "wgpu/gles", "wgpu/wgsl"]
+# Present on a swapchain built on the window's Wayland handles, without a readback.
+dmabuf = ["gpu-vulkan"]
+
+[dependencies]
+tracing = { version = "0.1", optional = true }
+wgpu = { version = "30", optional = true, default-features = false, features = ["wgsl", "vulkan", "gles"] }
+vello = { version = "0.12", optional = true, default-features = false, features = ["wgpu"] }
+pollster = { version = "1", optional = true }
+
+[lints]
+workspace = true

@@ -1,5 +1,5 @@
 [workspace]
-members = ["libimgvwr", "imgvwr"]
+members = ["libimgvwr", "imgvwr-wayland", "imgvwr-gui-ui", "imgvwr"]
 resolver = "3"
 
 [workspace.package]
@@ -7,3 +7,12 @@ version = "1.2.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/Gigas002/imgvwr"
+
+[profile.release]
+strip = true
+
+[workspace.lints.rust]
+missing_docs = "warn"
+# The platform code needs it (shared memory, the keymap, the GPU surface): allowed only
+# where it is, with its safety argument.
+unsafe_code = "deny"

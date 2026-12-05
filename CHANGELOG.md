@@ -19,6 +19,9 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 - SHM frames are double-buffered and drawn on the compositor's frame callback ([`84c67ed`](https://github.com/Gigas002/imgvwr/commit/84c67ed), [@Gigas002](https://github.com/Gigas002))
 - `set_title` no longer needs the `decorations` feature ([`4dd9454`](https://github.com/Gigas002/imgvwr/commit/4dd9454), [@Gigas002](https://github.com/Gigas002))
 - updated vello to 0.12 ([`a83d822`](https://github.com/Gigas002/imgvwr/commit/a83d822), [@Gigas002](https://github.com/Gigas002))
+- added the `clock` (`Clock`, `SystemClock`, `ManualClock`) and `files` (`Files`, `RealFiles`) ports, which a frontend is tested through
+- the `wayland` module and the `decorations` feature moved to the new `imgvwr-wayland` crate, with `keysym_from_str` (now `imgvwr_wayland::keys`, returning the raw keysym); `KeybindMap` maps `keybinds::Key` codes, so libimgvwr no longer depends on Wayland or xkbcommon
+- the `renderer` module and the `gpu-vulkan`, `gpu-gles` and `dmabuf` features moved to the new `imgvwr-gui-ui` crate, which draws a plain RGBA `Image`; `loader::load` and the animation loaders return RGBA `loader::Bitmap`s instead of `image::DynamicImage`s
 
 #### Fixed
 
@@ -29,6 +32,8 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 
 #### Changed
 
+- the viewer is a screen (state, view model, view) run in a loop over injected ports (the window, the renderer, the clock, the files), tested with fakes
+- decoded images are held as RGBA, whatever the file held: an RGB photo takes a third more memory (a 24 MP JPEG: 151 → 177 MB peak)
 - several paths and directories can be opened and browsed in order ([`846525d`](https://github.com/Gigas002/imgvwr/commit/846525d), [@Gigas002](https://github.com/Gigas002))
 - config mistakes (unknown keys, bad values, unreadable files) are reported; an unusable `--config` is an error ([`c707535`](https://github.com/Gigas002/imgvwr/commit/c707535), [@Gigas002](https://github.com/Gigas002))
 - errors print as `imgvwr: <path>: <message>` with exit status 1 ([`876804a`](https://github.com/Gigas002/imgvwr/commit/876804a), [@Gigas002](https://github.com/Gigas002))

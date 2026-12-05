@@ -5,6 +5,7 @@ mod tests;
 use std::{
     env,
     error::Error,
+    ffi::OsString,
     path::{Path, PathBuf},
 };
 
@@ -77,7 +78,8 @@ impl Config {
     ) -> Result<Config, String> {
         let mut config = Config::default();
 
-        let user = Config::get_xdg_path().or_else(|_| Config::get_home_path());
+        let user = Config::get_xdg_path(env::var_os("XDG_CONFIG_HOME"))
+            .or_else(|_| Config::get_home_path(env::var_os("HOME")));
         if let Err(e) = &user {
             problems.push(format!("no user config: {e}"));
         }
@@ -101,17 +103,18 @@ impl Config {
         Ok(config)
     }
 
-    pub fn get_xdg_path() -> Result<PathBuf, Box<dyn Error>> {
-        env::var_os("XDG_CONFIG_HOME")
+    /// The user's config under `xdg_config_home` (`$XDG_CONFIG_HOME`), when set.
+    pub fn get_xdg_path(xdg_config_home: Option<OsString>) -> Result<PathBuf, Box<dyn Error>> {
+        xdg_config_home
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| "XDG_CONFIG_HOME not set".into())
             .map(|p| p.join("imgvwr").join("config.toml"))
     }
 
-    pub fn get_home_path() -> Result<PathBuf, Box<dyn Error>> {
-        env::var_os("HOME")
-            .filter(|p| !p.is_empty())
+    /// The user's config under `home` (`$HOME`), when set.
+    pub fn get_home_path(home: Option<OsString>) -> Result<PathBuf, Box<dyn Error>> {
+        home.filter(|p| !p.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| "neither XDG_CONFIG_HOME nor HOME is set".into())
             .map(|p| p.join(".config").join("imgvwr").join("config.toml"))
