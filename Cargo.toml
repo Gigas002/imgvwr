@@ -8,6 +8,9 @@ edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/Gigas002/imgvwr"
 
+[profile.release]
+strip = true
+
 [workspace.lints.rust]
 missing_docs = "warn"
 # The platform code needs it (shared memory, the keymap, the GPU surface): allowed only

@@ -9,7 +9,7 @@ the links it gives for the task at hand.
 | -------------- | ---- |
 | Build something from a request ("I want X") | [docs/agents/WORKFLOW.md](docs/agents/WORKFLOW.md) |
 | Write or update the plan | [docs/agents/PLANNING.md](docs/agents/PLANNING.md), [docs/templates/PLAN.md](docs/templates/PLAN.md) |
-| Know how code must be structured (always), and what doesn't follow it yet (§0) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Know how code must be structured (always), and this repository's crates (§0) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Know the crates and what may depend on what (a rule, checked by a gate) | [docs/CRATES.md](docs/CRATES.md), each crate's `README.md` |
 | Build or change a UI (screens, widgets, the design system) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.1, §7.8 |
 | Know why something is the way it is | [docs/DECISIONS.md](docs/DECISIONS.md) |
@@ -21,23 +21,16 @@ the links it gives for the task at hand.
 ## Commands
 
 ```sh
-cargo fmt --all -- --check
-typos
-cargo deny check
-cargo clippy --workspace --all-targets [--no-default-features | --all-features] -- -D warnings
-cargo test --workspace [--no-default-features | --all-features]
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
-cargo run -p imgvwr -- --help
+scripts/gates.sh                 # all quality gates (fmt, typos, crates, deny, clippy x3, test x3, doc)
+scripts/gates.sh test full       # one gate at one level: minimal | default | full
+scripts/stress.sh 20             # every test binary 20x in parallel: catches flaky tests
+scripts/coverage.sh              # coverage summary (cargo-llvm-cov)
+scripts/measure.py -n 30 'a=CMD' 'b=CMD'   # time and peak memory, before vs after
+cargo run -p imgvwr -- --help    # the binary
 ```
 
-The template's scripts (`scripts/gates.sh`, the `crates` gate `scripts/check_crates.py`,
-`stress.sh`, `coverage.sh`, `measure.py`) arrive with the refactor
-([ARCHITECTURE.md](docs/ARCHITECTURE.md) §0). Until then, the commands above are the gates:
-every one at all three levels, and where the rules below name a script, its commands
-(`cargo test` repeated for `stress.sh`, a before/after timing for `measure.py`).
-
-Tools: `typos` (`cargo install typos-cli`), `cargo-deny`, and for coverage
-`cargo-llvm-cov`.
+Tools the gates need: `typos` (`cargo install typos-cli`), `cargo-deny`, Python 3
+(`check_crates.py`, `measure.py`), and for coverage `cargo-llvm-cov`.
 
 ## Rules
 

@@ -67,7 +67,7 @@ Unchanged: [README.md](../README.md).
       the noise.
 - [x] 1.5 The loop with its ports in `ui/`, `screens/viewer` as state + view model + view,
       `app/`, the fakes. Done when the frames are identical.
-- [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
+- [x] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
 
 ## Progress
@@ -94,4 +94,9 @@ Unchanged: [README.md](../README.md).
   `dmabuf` build finds no GPU adapter for a surface in that sway, before as after, so it
   was not compared there. Animations step on the injected clock (`ImageHolder::next_at`
   is a `Duration` on it, no longer an `Instant`).
+- 1.6: `scripts/gates.sh` passes with the `crates` gate ("4 crates follow docs/CRATES.md");
+  `stress.sh 20`: 20 x 4 binaries, no failures, after dcb580f (the GPU tests had run the
+  GPU out of memory when every binary ran at once). Release builds are stripped
+  (`[profile.release]`); `deploy.yml` already stripped its binary. Only libimgvwr is
+  published, as before: the new crates are path dependencies of the binary.
 

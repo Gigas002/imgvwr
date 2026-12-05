@@ -4,11 +4,10 @@ Every crate of imgvwr, what it may depend on and what it owns. **This structure 
 rule**: a change to it needs a reason, the user's agreement, and lands here first. The
 template's `scripts/check_crates.py` (the `crates` gate) checks every manifest against the
 table and the diagram below. The layers and why they exist are in
-[ARCHITECTURE.md](ARCHITECTURE.md) §1 and §14; what the code doesn't follow yet is in its
-§0, "Migration pending".
+[ARCHITECTURE.md](ARCHITECTURE.md) §1 and §14; how they map onto this repository, its §0.
 
-The crates sit at the repository root, each in the folder of its name (planned ones
-included), not in `crates/`.
+The crates sit at the repository root, each in the folder of its name, not in
+`crates/`.
 
 ## The graph
 
@@ -62,7 +61,7 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), the navigator over a folder, the viewport's zoom and pan maths, key bindings; headless | Wayland, drawing |
+| `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), the navigator over a folder, the viewport's zoom and pan maths, key bindings, the `Clock` and `Files` ports; headless | Wayland, drawing |
 | `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: the window surface, outputs and scaling, dmabuf, keyboard and pointer input as plain events, key names | decoding, the look |
 | `imgvwr-gui-ui` | Design system | The look and the renderer: an RGBA image drawn scaled, rotated and shifted into the frame, on the CPU or on the GPU (vello) | domain types, the Wayland connection |
 | `imgvwr` | Frontend | The binary: cli, config, settings, logger, completions, the loop, the viewer's screen (state, view model, view) | decoding, protocol code |
