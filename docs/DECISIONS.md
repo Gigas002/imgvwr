@@ -100,3 +100,14 @@ in the design system (the look would depend on the decoder), keeping frames in t
 decoded format (a pixel type per format in the renderer). **Cost**: an RGB image takes a
 third more memory (measured: 151 → 177 MB peak for a 24 MP JPEG).
 
+### The loop's ports: a window and a renderer
+
+**Decision**: `ui::run` takes a `Window` (dispatch, input, size, frame pacing, title,
+committing shared-memory frames; `WaylandContext` implements it) and a `Renderer` (draws a
+`FrameVm` onto the window), plus the `Clock` and `Files` ports. The app picks the renderer
+for the build: CPU into shared memory, GPU read back into shared memory, or the dmabuf
+swapchain. **Why**: the three drawing paths differ only in where pixels go, so one port
+keeps the loop and the screen free of the build's features, and a recording fake tests
+them. **Alternatives**: one port per path (the loop would branch on features again); the
+renderer as part of the window (the platform crate would depend on the design system).
+

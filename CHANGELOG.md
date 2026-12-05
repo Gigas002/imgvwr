@@ -32,6 +32,7 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 
 #### Changed
 
+- the viewer is a screen (state, view model, view) run in a loop over injected ports (the window, the renderer, the clock, the files), tested with fakes
 - decoded images are held as RGBA, whatever the file held: an RGB photo takes a third more memory (a 24 MP JPEG: 151 → 177 MB peak)
 - several paths and directories can be opened and browsed in order ([`846525d`](https://github.com/Gigas002/imgvwr/commit/846525d), [@Gigas002](https://github.com/Gigas002))
 - config mistakes (unknown keys, bad values, unreadable files) are reported; an unusable `--config` is an error ([`c707535`](https://github.com/Gigas002/imgvwr/commit/c707535), [@Gigas002](https://github.com/Gigas002))

@@ -24,6 +24,7 @@ pub enum Action {
 }
 
 /// Maps [`Key`]s to [`Action`]s for O(1) lookup in the event loop.
+#[derive(Debug, Clone)]
 pub struct KeybindMap {
     inner: HashMap<Key, Action>,
 }

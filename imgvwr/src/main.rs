@@ -8,7 +8,11 @@ mod cli;
 mod completions;
 mod config;
 mod logger;
+mod screens;
 mod settings;
+#[cfg(test)]
+mod testing;
+mod ui;
 
 use std::process::ExitCode;
 

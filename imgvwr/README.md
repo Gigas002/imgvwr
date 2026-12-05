@@ -1,7 +1,7 @@
 # imgvwr
 
 The imgvwr binary: the command line, the config file and the settings resolved from both,
-logging, shell completions, and the viewer's window and loop. Decoding, navigating and
+logging, shell completions, and the viewer: its screen, its loop and the window it runs in. Decoding, navigating and
 the viewport's maths are `libimgvwr`'s.
 
 May depend on: `libimgvwr`, `imgvwr-wayland`, `imgvwr-gui-ui`; restricted libraries:
@@ -11,4 +11,7 @@ May depend on: `libimgvwr`, `imgvwr-wayland`, `imgvwr-gui-ui`; restricted librar
 | ------ | ---- |
 | `cli`, `config`, `settings` | The flags, the config file, and the settings resolved from both |
 | `logger`, `completions` | Logging setup; completion scripts (`completions` feature) |
-| `app` | The window (`imgvwr-wayland`), the GPU context (`imgvwr-gui-ui`) and the loop |
+| `ui` | The loop, and its `Window` and `Renderer` ports |
+| `screens/viewer` | The viewer's state and what input does; `view_model/`: the frame to draw; `view/` |
+| `app` | The window (`imgvwr-wayland`), the renderer for the build (CPU, GPU, swapchain), the screen run in the loop |
+| `testing` | The tests' fakes: a scripted window, a recording renderer, files that delete nothing |

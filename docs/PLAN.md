@@ -65,7 +65,7 @@ Unchanged: [README.md](../README.md).
 - [x] 1.4 libimgvwr hands out RGBA frames; `imgvwr-gui-ui`: the renderer on plain buffers,
       without `image`. Done when the CPU frames are identical and the GPU frames within
       the noise.
-- [ ] 1.5 The loop with its ports in `ui/`, `screens/viewer` as state + view model + view,
+- [x] 1.5 The loop with its ports in `ui/`, `screens/viewer` as state + view model + view,
       `app/`, the fakes. Done when the frames are identical.
 - [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
@@ -87,3 +87,11 @@ Unchanged: [README.md](../README.md).
   from 0.01 to 3.3, every filter) identical, so the zoomed-out cache uses it. Peak RSS
   showing a 24 MP JPEG in a headless sway (`scripts/measure.py`, 5 runs): 151.1 MB before,
   177.3 MB after (+17 %, an RGB image held as RGBA), same time; within the risk's third.
+- 1.5: the 216 CPU sessions are identical, now driven through `ViewerScreen`; the 150 GPU
+  frames are within the noise (at most 1 per channel). The old and new release binaries
+  in a private headless sway, captured with `grim`: three images, as opened and after a
+  resize to 333 x 222, pixel for pixel the same (CPU and GPU readback builds). The
+  `dmabuf` build finds no GPU adapter for a surface in that sway, before as after, so it
+  was not compared there. Animations step on the injected clock (`ImageHolder::next_at`
+  is a `Duration` on it, no longer an `Instant`).
+
