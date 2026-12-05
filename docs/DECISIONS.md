@@ -111,3 +111,13 @@ keeps the loop and the screen free of the build's features, and a recording fake
 them. **Alternatives**: one port per path (the loop would branch on features again); the
 renderer as part of the window (the platform crate would depend on the design system).
 
+### The GPU tests take turns across processes
+
+**Decision**: the GPU render tests hold an exclusive lock on a file in the system's temp
+directory while their context exists. **Why**: `scripts/stress.sh` runs every test
+binary at once, and a vello context per test ran a 6 GB GPU out of memory (9 of 80 runs
+failed; the code before the refactor failed the same way). **Alternatives**: one context
+per process (still one per process at once, and a failed render broke the others: 11
+failures); treating out of memory as "no GPU" (it would hide real failures). **Cost**:
+the GPU tests run one at a time across processes.
+

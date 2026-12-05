@@ -251,6 +251,8 @@ mod cpu {
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
 mod gpu {
     use super::*;
+    use std::fs::File;
+
     use crate::renderer::gpu::*;
     use vello::kurbo::Point;
 
@@ -405,11 +407,31 @@ mod gpu {
         assert_eq!(image_quality(FilterMethod::Lanczos3), ImageQuality::High);
     }
 
+    /// A GPU context, held while no other test process renders: every test binary runs
+    /// at once under `scripts/stress.sh`, and a context per test ran the GPU out of
+    /// memory. The context is dropped before the lock is released.
+    struct Gpu {
+        ctx: GpuContext,
+        _turn: File,
+    }
+
+    /// The GPU, once it is this test's turn; `None` when the machine has no usable
+    /// adapter (CI runners without a GPU).
+    fn gpu() -> Option<Gpu> {
+        let path = std::env::temp_dir().join("imgvwr-gui-ui-gpu-tests.lock");
+        let turn = File::create(&path).expect("the GPU tests' lock file");
+        turn.lock().expect("lock the GPU tests' lock file");
+        Some(Gpu {
+            ctx: GpuContext::new().ok()?,
+            _turn: turn,
+        })
+    }
+
     /// End-to-end render through vello. Skipped when the machine has no
     /// usable GPU adapter (e.g. CI runners without a GPU).
     #[test]
     fn renders_centred_image() {
-        let Ok(mut ctx) = GpuContext::new() else {
+        let Some(mut gpu) = gpu() else {
             eprintln!("no GPU adapter available, skipping");
             return;
         };
@@ -420,7 +442,7 @@ mod gpu {
             8,
             8,
             FilterMethod::Nearest,
-            &mut ctx,
+            &mut gpu.ctx,
         );
         assert_eq!(buf.len(), 8 * 8 * 4);
         assert_eq!(argb_at(&buf, 8, 3, 3), (255, 0, 0, 255));
@@ -434,7 +456,7 @@ mod gpu {
     /// Images wider than vello's atlas are cropped to the visible region.
     #[test]
     fn renders_image_larger_than_atlas() {
-        let Ok(mut ctx) = GpuContext::new() else {
+        let Some(mut gpu) = gpu() else {
             eprintln!("no GPU adapter available, skipping");
             return;
         };
@@ -445,7 +467,7 @@ mod gpu {
             16,
             8,
             FilterMethod::Nearest,
-            &mut ctx,
+            &mut gpu.ctx,
         );
         assert_eq!(argb_at(&buf, 16, 8, 3), (0, 255, 0, 255));
         assert_eq!(argb_at(&buf, 16, 8, 0).3, 0);
@@ -454,7 +476,7 @@ mod gpu {
     /// Strong minification goes through the pre-scaled levels.
     #[test]
     fn renders_minified_image() {
-        let Ok(mut ctx) = GpuContext::new() else {
+        let Some(mut gpu) = gpu() else {
             eprintln!("no GPU adapter available, skipping");
             return;
         };
@@ -463,7 +485,14 @@ mod gpu {
             scale: 0.05,
             ..Default::default()
         };
-        let buf = render(src.image(), &vp, 32, 32, FilterMethod::Lanczos3, &mut ctx);
+        let buf = render(
+            src.image(),
+            &vp,
+            32,
+            32,
+            FilterMethod::Lanczos3,
+            &mut gpu.ctx,
+        );
         assert_eq!(argb_at(&buf, 32, 16, 16), (0, 0, 255, 255));
         assert_eq!(argb_at(&buf, 32, 0, 0).3, 0);
     }
