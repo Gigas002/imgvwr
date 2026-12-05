@@ -23,7 +23,7 @@ flowchart TD
         imgvwr_gui_ui[imgvwr-gui-ui: planned]
     end
     subgraph l2 [Platform: the Wayland connection]
-        imgvwr_wayland[imgvwr-wayland: planned]
+        imgvwr_wayland[imgvwr-wayland]
     end
     subgraph l3 [Domain and use cases]
         libimgvwr[libimgvwr]
@@ -63,7 +63,7 @@ flowchart TD
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
 | `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), the navigator over a folder, the viewport's zoom and pan maths, key bindings; headless | Wayland, drawing |
-| `imgvwr-wayland` (planned) | Platform (Wayland) | The Wayland connection: the window surface, outputs and scaling, dmabuf, keyboard and pointer input as plain events (today `libimgvwr/src/wayland`) | decoding, the look |
+| `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: the window surface, outputs and scaling, dmabuf, keyboard and pointer input as plain events, key names | decoding, the look |
 | `imgvwr-gui-ui` (planned) | Design system | The look and the renderer: the image and overlays drawn on the GPU surface it is given (today `libimgvwr/src/renderer`) | domain types, the Wayland connection |
 | `imgvwr` | Frontend | The binary: cli, config, settings, logger, completions, the loop, the viewer's screen (state, view model, view) | decoding, protocol code |
 

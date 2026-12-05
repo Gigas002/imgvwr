@@ -11,7 +11,7 @@ onto this repository, and what doesn't follow them yet.
 | Crate | Layer | Status | Owns |
 | ----- | ----- | ------ | ---- |
 | `libimgvwr` | Domain and use cases | exists | Loading and decoding images and animations (the format features), the navigator over a folder, the viewport's zoom and pan maths, key bindings; headless |
-| `imgvwr-wayland` | Platform (Wayland) | planned | The Wayland connection: the window surface, outputs and scaling, dmabuf, keyboard and pointer input as plain events (today `libimgvwr/src/wayland`) |
+| `imgvwr-wayland` | Platform (Wayland) | exists | The Wayland connection: the window surface, outputs and scaling, dmabuf, keyboard and pointer input as plain events, key names |
 | `imgvwr-gui-ui` | Design system | planned | The look and the renderer: the image and overlays drawn on the GPU surface it is given (today `libimgvwr/src/renderer`) |
 | `imgvwr` | Frontend | exists | The binary: cli, config, settings, logger, completions, the loop, the viewer's screen (state, view model, view) |
 
@@ -24,15 +24,12 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **New crates** to create: `imgvwr-gui-ui`, `imgvwr-wayland`.
+- **New crates** to create: `imgvwr-gui-ui`.
 - **Manifests against [CRATES.md](CRATES.md)** (`check_crates.py`, run 2026-12-05 on the code as it was):
   - `imgvwr` depends on `image`, restricted to other crates
   - `libimgvwr` depends on `raw-window-handle`, restricted to other crates
   - `libimgvwr` depends on `vello`, restricted to other crates
-  - `libimgvwr` depends on `wayland-client`, restricted to other crates
-  - `libimgvwr` depends on `wayland-protocols`, restricted to other crates
   - `libimgvwr` depends on `wgpu`, restricted to other crates
-  - `libimgvwr` depends on `xkbcommon`, restricted to other crates
 - **GUI** (§4.1): the Wayland connection, buffers and input move into the platform crate, drawing into the design system crate, both out of the headless library; the frontend gets screens as state + `view_model/` + `view/`, reaching the platform through ports; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 - **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.

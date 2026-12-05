@@ -1,0 +1,24 @@
+[package]
+name = "imgvwr-wayland"
+version.workspace = true
+description = "The Wayland window and input of the imgvwr image viewer"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Ask the compositor for server-side decorations.
+decorations = []
+# Hand out the display and surface pointers a GPU swapchain is built on.
+dmabuf = []
+
+[dependencies]
+tracing = "0.1"
+memmap2 = "0.9"
+rustix = { version = "1", features = ["fs", "event", "time"] }
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+xkbcommon = "0.9"
+
+[lints]
+workspace = true

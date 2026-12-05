@@ -14,16 +14,16 @@ use tracing::{debug, info, warn};
 use std::path::Path;
 
 use image::DynamicImage;
+use imgvwr_wayland::{InputEvent, WaylandContext};
 use libimgvwr::files::{Files, RealFiles};
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
 use libimgvwr::renderer::gpu::GpuContext;
 use libimgvwr::{
-    keybinds::{Action, Keysym},
+    keybinds::{Action, Key},
     loader,
     navigator::Navigator,
     renderer,
     viewport::ViewportState,
-    wayland::{InputEvent, WaylandContext},
 };
 
 use crate::settings::AppSettings;
@@ -354,17 +354,17 @@ fn on_pointer_motion(dx: f32, dy: f32, viewport: &mut ViewportState) -> EventOut
 }
 
 fn on_key_action(
-    sym: Keysym,
+    key: Key,
     settings: &AppSettings,
     navigator: &mut Navigator,
     image: &mut ImageHolder,
     viewport: &mut ViewportState,
 ) -> EventOutcome {
-    if sym == settings.key_left {
+    if key == settings.key_left {
         on_navigate(false, navigator, image, viewport)
-    } else if sym == settings.key_right {
+    } else if key == settings.key_right {
         on_navigate(true, navigator, image, viewport)
-    } else if let Some(action) = settings.keybind_map.lookup(sym) {
+    } else if let Some(action) = settings.keybind_map.lookup(key) {
         match action {
             Action::Quit => EventOutcome {
                 quit: true,
@@ -388,7 +388,7 @@ fn process_event(
     window: (u32, u32),
 ) -> EventOutcome {
     match event {
-        InputEvent::Key(sym) => on_key_action(sym, settings, navigator, image, viewport),
+        InputEvent::Key(sym) => on_key_action(Key(sym), settings, navigator, image, viewport),
         InputEvent::Scroll { delta, cursor } => {
             on_scroll(delta, cursor, window, settings, viewport)
         }

@@ -25,14 +25,15 @@ jxl-anim = ["libimgvwr/jxl-anim"]
 gif = ["libimgvwr/gif"]
 webp-anim = ["libimgvwr/webp-anim"]
 apng = ["libimgvwr/apng"]
-decorations = ["libimgvwr/decorations"]
+decorations = ["imgvwr-wayland/decorations"]
 gpu-vulkan = ["libimgvwr/gpu-vulkan"]
 gpu-gles = ["libimgvwr/gpu-gles"]
-dmabuf       = ["gpu-vulkan", "libimgvwr/dmabuf"]
+dmabuf       = ["gpu-vulkan", "libimgvwr/dmabuf", "imgvwr-wayland/dmabuf"]
 completions  = ["dep:clap_complete", "dep:clap_complete_nushell"]
 
 [dependencies]
 libimgvwr = { path = "../libimgvwr", default-features = false }
+imgvwr-wayland = { path = "../imgvwr-wayland" }
 image = { version = "0.25", default-features = false }
 
 clap = { version = "4", features = ["derive"] }

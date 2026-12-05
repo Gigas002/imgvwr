@@ -20,6 +20,7 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 - `set_title` no longer needs the `decorations` feature ([`4dd9454`](https://github.com/Gigas002/imgvwr/commit/4dd9454), [@Gigas002](https://github.com/Gigas002))
 - updated vello to 0.12 ([`a83d822`](https://github.com/Gigas002/imgvwr/commit/a83d822), [@Gigas002](https://github.com/Gigas002))
 - added the `clock` (`Clock`, `SystemClock`, `ManualClock`) and `files` (`Files`, `RealFiles`) ports, which a frontend is tested through
+- the `wayland` module and the `decorations` feature moved to the new `imgvwr-wayland` crate, with `keysym_from_str` (now `imgvwr_wayland::keys`, returning the raw keysym); `KeybindMap` maps `keybinds::Key` codes, so libimgvwr no longer depends on Wayland or xkbcommon
 
 #### Fixed
 

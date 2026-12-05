@@ -1,5 +1,5 @@
 [workspace]
-members = ["libimgvwr", "imgvwr"]
+members = ["libimgvwr", "imgvwr-wayland", "imgvwr"]
 resolver = "3"
 
 [workspace.package]

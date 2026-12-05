@@ -11,4 +11,4 @@ May depend on: `libimgvwr`, `imgvwr-wayland`, `imgvwr-gui-ui`; restricted librar
 | ------ | ---- |
 | `cli`, `config`, `settings` | The flags, the config file, and the settings resolved from both |
 | `logger`, `completions` | Logging setup; completion scripts (`completions` feature) |
-| `app` | The window, the GPU context and the loop |
+| `app` | The window (`imgvwr-wayland`), the GPU context and the loop |

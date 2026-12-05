@@ -705,6 +705,7 @@ dependencies = [
  "clap_complete",
  "clap_complete_nushell",
  "image",
+ "imgvwr-wayland",
  "libimgvwr",
  "serde",
  "serde_ignored",
@@ -712,6 +713,18 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "imgvwr-wayland"
+version = "1.2.0"
+dependencies = [
+ "memmap2",
+ "rustix",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols",
+ "xkbcommon",
 ]
 
 [[package]]
@@ -859,18 +872,13 @@ dependencies = [
  "dav1d 0.12.1",
  "image",
  "jxl",
- "memmap2",
  "mp4parse",
  "pollster",
  "raw-window-handle",
- "rustix",
  "tempfile",
  "tracing",
  "vello",
- "wayland-client",
- "wayland-protocols",
  "wgpu",
- "xkbcommon",
 ]
 
 [[package]]

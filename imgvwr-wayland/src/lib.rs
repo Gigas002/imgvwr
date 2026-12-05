@@ -1,4 +1,6 @@
-//! Wayland client integration: surface management, SHM buffers, and input.
+//! imgvwr's window on Wayland: the connection, the toplevel surface and its size, SHM
+//! buffers (or, with `dmabuf`, the handles a GPU swapchain is built on), frame pacing, and
+//! keyboard and pointer input as plain [`InputEvent`]s. Nothing here decodes or draws.
 //!
 //! [`WaylandContext`] is the public entry point. It wraps [`WaylandState`]
 //! (the dispatch target) together with the [`EventQueue`] so that
@@ -9,6 +11,7 @@
 //! - [`keyboard`]: xkbcommon keymap and key-event handling (Phase 5.2)
 
 pub mod keyboard;
+pub mod keys;
 pub mod shm;
 #[cfg(test)]
 mod tests;
@@ -27,14 +30,13 @@ use wayland_client::{
     },
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-use xkbcommon::xkb::Keysym;
 
 #[cfg(feature = "decorations")]
 use wayland_protocols::xdg::decoration::zv1::client::{
     zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
 
-use crate::wayland::{
+use crate::{
     keyboard::{KeyboardState, key_event, update_keymap},
     shm::ShmPool,
 };
@@ -46,8 +48,8 @@ const BTN_LEFT: u32 = 0x110;
 
 /// Input events collected during dispatch and consumed by the event loop.
 pub enum InputEvent {
-    /// A key was pressed; carries the resolved XKB keysym.
-    Key(Keysym),
+    /// A key was pressed; carries its XKB keysym (see [`keys::keysym_from_str`]).
+    Key(u32),
     /// Vertical scroll in wheel notches (fractional for high-resolution
     /// wheels and touchpads). Positive = zoom in (scroll up).
     /// Carries the pointer position at the time of the event (surface coords).
@@ -636,7 +638,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandState {
                     None
                 };
                 if let Some(sym) = sym {
-                    state.pending_events.push(InputEvent::Key(sym));
+                    state.pending_events.push(InputEvent::Key(sym.raw()));
                 }
             }
             _ => {}

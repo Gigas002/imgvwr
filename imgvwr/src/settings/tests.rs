@@ -84,7 +84,7 @@ fn unknown_key_names_are_reported_and_fall_back() {
     let (s, problems) = resolve(&[], &config);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("keybindings.quit"), "{problems:?}");
-    let q = keysym_from_str("q").unwrap();
+    let q = Key(keysym_from_str("q").unwrap());
     assert_eq!(
         s.keybind_map.lookup(q),
         Some(libimgvwr::keybinds::Action::Quit)

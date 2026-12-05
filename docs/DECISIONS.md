@@ -80,3 +80,12 @@ sends, the GPU surface on the Wayland handles) allow it with their safety argume
 **Why**: `forbid` cannot be lifted where the platform needs it, and those calls have no
 safe form. **Alternatives**: no lint (any new `unsafe` goes unnoticed).
 
+### Key names are the platform's
+
+**Decision**: resolving a key name from the config (`"bracketleft"`, `"["`) to a keysym
+lives in `imgvwr-wayland` (`keys`), and input events carry the raw keysym; libimgvwr's
+bindings map plain `Key` codes to actions. **Why**: xkbcommon is the platform's library
+(CRATES.md), and what a key does is domain, whatever the platform calls it.
+**Alternatives**: libimgvwr keeping xkbcommon for names (the headless crate would link the
+keyboard library).
+

@@ -60,7 +60,7 @@ Unchanged: [README.md](../README.md).
 
 - [x] 1.1 Dependencies updated, dependabot grouped (72346b4).
 - [x] 1.2 Workspace lints; public items documented; libimgvwr's `Clock` and `Files` ports.
-- [ ] 1.3 `imgvwr-wayland`: the Wayland module moves out of libimgvwr, with key names;
+- [x] 1.3 `imgvwr-wayland`: the Wayland module moves out of libimgvwr, with key names;
       bindings on plain key codes.
 - [ ] 1.4 libimgvwr hands out RGBA frames; `imgvwr-gui-ui`: the renderer on plain buffers,
       without `image`. Done when the CPU frames are identical and the GPU frames within
@@ -78,3 +78,6 @@ Unchanged: [README.md](../README.md).
   The config tests no longer set `HOME` and `XDG_CONFIG_HOME` in the test process: the
   path functions take them. Deleting goes through `RealFiles` already; the clock is used
   from step 1.5.
+- 1.3: the 216 CPU sessions are identical. libimgvwr's `tracing` is optional now, on for
+  the features that log (the animation loaders, the GPU renderer): the Wayland code was
+  its only user in the other builds.
