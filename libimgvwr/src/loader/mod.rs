@@ -41,11 +41,52 @@ impl std::fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-/// Load an image from `path`, returning a [`DynamicImage`] on success.
+/// A decoded image: RGBA8, row-major, whatever the file held (grey, RGB,
+/// 16-bit channels are converted, as drawing them did).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bitmap {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// `width × height` pixels, four bytes each (R, G, B, A).
+    pub pixels: Vec<u8>,
+}
+
+impl Bitmap {
+    /// The pixel at `(x, y)`, as `[R, G, B, A]`.
+    ///
+    /// # Panics
+    ///
+    /// When `(x, y)` is outside the image.
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        assert!(
+            x < self.width && y < self.height,
+            "({x}, {y}) is outside the image"
+        );
+        let i = (y as usize * self.width as usize + x as usize) * 4;
+        self.pixels[i..i + 4].try_into().expect("four bytes")
+    }
+
+    fn from_image(image: DynamicImage) -> Self {
+        let rgba = image.into_rgba8();
+        Self {
+            width: rgba.width(),
+            height: rgba.height(),
+            pixels: rgba.into_raw(),
+        }
+    }
+}
+
+/// Load an image from `path`.
 ///
 /// Blocking, single-threaded. Only the first frame is loaded for formats that
 /// support animation; subsequent frames are ignored.
-pub fn load(path: &Path) -> Result<DynamicImage, LoadError> {
+pub fn load(path: &Path) -> Result<Bitmap, LoadError> {
+    decode(path).map(Bitmap::from_image)
+}
+
+fn decode(path: &Path) -> Result<DynamicImage, LoadError> {
     #[cfg(feature = "jxl")]
     if path
         .extension()
@@ -226,7 +267,25 @@ fn load_jxl(path: &Path) -> Result<DynamicImage, LoadError> {
 ))]
 pub struct AnimFrames {
     /// Each frame with how long it shows.
-    pub frames: Vec<(DynamicImage, Duration)>,
+    pub frames: Vec<(Bitmap, Duration)>,
+}
+
+#[cfg(any(
+    feature = "gif",
+    feature = "avif-anim",
+    feature = "jxl-anim",
+    feature = "webp-anim",
+    feature = "apng"
+))]
+impl AnimFrames {
+    fn new(frames: Vec<(DynamicImage, Duration)>) -> Self {
+        Self {
+            frames: frames
+                .into_iter()
+                .map(|(image, delay)| (Bitmap::from_image(image), delay))
+                .collect(),
+        }
+    }
 }
 
 /// Most memory all decoded frames of one animation may take together.
@@ -302,7 +361,7 @@ fn first_frame_only(path: &Path, mut frames: Vec<(DynamicImage, Duration)>) -> A
         "animation too large to keep in memory; showing its first frame"
     );
     frames.truncate(1);
-    AnimFrames { frames }
+    AnimFrames::new(frames)
 }
 
 /// Decode the frames of an `image` animation within the frame budget.
@@ -331,7 +390,7 @@ fn collect_budgeted(
         }
         out.push((DynamicImage::ImageRgba8(buffer), Duration::from_millis(ms)));
     }
-    Ok(AnimFrames { frames: out })
+    Ok(AnimFrames::new(out))
 }
 
 /// An error for an image whose decoded pixels would exceed `limit` bytes.
@@ -525,7 +584,7 @@ pub fn load_avif_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
         return Err(LoadError::UnsupportedFormat);
     }
 
-    Ok(AnimFrames { frames })
+    Ok(AnimFrames::new(frames))
 }
 
 #[cfg(feature = "avif-anim")]
@@ -740,7 +799,7 @@ pub fn load_jxl_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
         return Err(LoadError::UnsupportedFormat);
     }
 
-    Ok(AnimFrames { frames })
+    Ok(AnimFrames::new(frames))
 }
 
 #[cfg(feature = "jxl-anim")]

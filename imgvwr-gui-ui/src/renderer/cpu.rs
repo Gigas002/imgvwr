@@ -4,19 +4,72 @@
 // the window. Only the part that lands inside the window is ever computed:
 //
 // - Zoomed out (scale < 1) the whole scaled image is never larger than the
-//   source, so it is resized once with `imageops::resize` and cached; panning
-//   then only copies from the cache.
+//   source, so it is resized once in full and cached; panning then only
+//   copies from the cache.
 // - Zoomed in, the scaled image can be far larger than the window (a 24 MP
 //   photo at 5× is 3 GB), so only the visible region is resampled, with the
-//   same arithmetic as `imageops::resize`. The result matches cropping a full
-//   resize, at a cost bounded by the window size.
+//   same arithmetic. The result matches cropping a full resize, at a cost
+//   bounded by the window size.
+//
+// The arithmetic is `image`'s `imageops::resize` (Rgba32F intermediate, the
+// same kernels and supports, rounded and clamped the same way): the renderer
+// matched it pixel for pixel when it moved here from libimgvwr, which had
+// `image` to compare with (docs/PLAN.md step 1.4).
 
 use std::cell::RefCell;
 
-use image::{DynamicImage, GenericImageView, Rgba, RgbaImage, imageops};
+use super::pixels::Pixels;
+use crate::{FilterMethod, Image, View};
 
-use super::FilterMethod;
-use crate::viewport::ViewportState;
+impl Pixels {
+    /// `region` copied out, like `imageops::crop_imm(..).to_image()`.
+    fn crop(&self, region: Region) -> Pixels {
+        crop(self.as_image(), region)
+    }
+}
+
+/// The pixel at `(x, y)` of `src`.
+fn pixel(src: Image<'_>, x: u32, y: u32) -> [u8; 4] {
+    let i = (y as usize * src.width as usize + x as usize) * 4;
+    src.pixels[i..i + 4].try_into().expect("four bytes")
+}
+
+/// `region` of `src`, copied.
+fn crop(src: Image<'_>, region: Region) -> Pixels {
+    let stride = src.width as usize * 4;
+    let mut data = Vec::with_capacity(region.width() as usize * region.height() as usize * 4);
+    for y in region.y0..region.y1 {
+        let start = y as usize * stride + region.x0 as usize * 4;
+        data.extend_from_slice(&src.pixels[start..start + region.width() as usize * 4]);
+    }
+    Pixels {
+        width: region.width(),
+        height: region.height(),
+        data,
+    }
+}
+
+/// `src` turned clockwise by `rotation` (90, 180 or 270), with the index maps of
+/// `imageops::rotate90`, `rotate180` and `rotate270`.
+pub(crate) fn rotate(src: Pixels, rotation: u16) -> Pixels {
+    let (w, h) = (src.width, src.height);
+    let mut out = match rotation {
+        90 | 270 => Pixels::new(h, w),
+        180 => Pixels::new(w, h),
+        _ => return src,
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let p = pixel(src.as_image(), x, y);
+            match rotation {
+                90 => out.put(h - 1 - y, x, p),
+                180 => out.put(w - 1 - x, h - 1 - y, p),
+                _ => out.put(y, w - 1 - x, p),
+            }
+        }
+    }
+    out
+}
 
 /// Pixel rectangle `[x0, x1) × [y0, y1)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +90,7 @@ impl Region {
     }
 }
 
-/// Size of `src` scaled by `scale`, as `imageops::resize` would be asked for.
+/// Size of `src` scaled by `scale`, as a full resize is asked for.
 pub(crate) fn scaled_size(src_w: u32, src_h: u32, scale: f32) -> (u32, u32) {
     let side = |v: u32| ((v as f32) * scale).max(1.0) as u32;
     (side(src_w), side(src_h))
@@ -73,7 +126,7 @@ pub(crate) fn unrotated_region(rotation: u16, sw: u32, sh: u32, visible: Region)
     }
 }
 
-/// Kernel and support of `filter`, exactly as `imageops::resize` uses them.
+/// Kernel and support of `filter`, exactly as `imageops::resize` used them.
 fn kernel(filter: FilterMethod) -> (fn(f32) -> f32, f32) {
     fn sinc(t: f32) -> f32 {
         let a = t * std::f32::consts::PI;
@@ -155,22 +208,19 @@ fn taps(src_len: u32, dst_len: u32, out: std::ops::Range<u32>, filter: FilterMet
     .collect()
 }
 
-/// Pixels `region` of `src` resized to `sw × sh`, computed like
-/// `imageops::resize(src, sw, sh, filter)` followed by a crop, but touching
-/// only the source pixels the region needs.
+/// Pixels `region` of `src` resized to `sw × sh`, computed like a full resize
+/// followed by a crop, but touching only the source pixels the region needs.
 pub(crate) fn resample_region(
-    src: &DynamicImage,
+    src: Image<'_>,
     sw: u32,
     sh: u32,
     region: Region,
     filter: FilterMethod,
-) -> RgbaImage {
-    let (w, h) = src.dimensions();
+) -> Pixels {
+    let (w, h) = (src.width, src.height);
     if (sw, sh) == (w, h) {
-        // imageops::resize copies when the size does not change.
-        return src
-            .view(region.x0, region.y0, region.width(), region.height())
-            .to_image();
+        // A resize to the same size is a copy.
+        return crop(src, region);
     }
 
     let rows = taps(h, sh, region.y0..region.y1, filter);
@@ -184,14 +234,14 @@ pub(crate) fn resample_region(
         .unwrap_or(cx0);
     let ncols = (cx1 - cx0) as usize;
 
-    // Vertical pass into f32, like imageops' intermediate Rgba32FImage.
+    // Vertical pass into f32 (imageops' intermediate Rgba32FImage).
     let mut tmp = vec![[0f32; 4]; rows.len() * ncols];
     for (r, t) in rows.iter().enumerate() {
         let line = &mut tmp[r * ncols..(r + 1) * ncols];
         for (c, acc) in line.iter_mut().enumerate() {
             let x = cx0 + c as u32;
             for (i, wt) in t.weights.iter().enumerate() {
-                let Rgba(p) = src.get_pixel(x, t.first + i as u32);
+                let p = pixel(src, x, t.first + i as u32);
                 for k in 0..4 {
                     acc[k] += p[k] as f32 * wt;
                 }
@@ -199,8 +249,8 @@ pub(crate) fn resample_region(
         }
     }
 
-    // Horizontal pass, rounded and clamped like imageops.
-    let mut out = RgbaImage::new(region.width(), region.height());
+    // Horizontal pass, rounded and clamped (as imageops did).
+    let mut out = Pixels::new(region.width(), region.height());
     for (r, line) in tmp.chunks_exact(ncols).enumerate() {
         for (c, t) in cols.iter().enumerate() {
             let mut acc = [0f32; 4];
@@ -212,7 +262,7 @@ pub(crate) fn resample_region(
                 }
             }
             let px = acc.map(|v| v.clamp(0.0, 255.0).round() as u8);
-            out.put_pixel(c as u32, r as u32, Rgba(px));
+            out.put(c as u32, r as u32, px);
         }
     }
     out
@@ -230,22 +280,22 @@ struct ScaledKey {
 
 thread_local! {
     /// The last zoomed-out image, reused while only the pan offset changes.
-    static SCALED: RefCell<Option<(ScaledKey, RgbaImage)>> = const { RefCell::new(None) };
+    static SCALED: RefCell<Option<(ScaledKey, Pixels)>> = const { RefCell::new(None) };
 }
 
 /// `region` of `src` scaled to `sw × sh`, from the cache when possible.
 fn scaled_region(
-    src: &DynamicImage,
+    src: Image<'_>,
     sw: u32,
     sh: u32,
     region: Region,
     filter: FilterMethod,
     zoomed_out: bool,
-) -> RgbaImage {
+) -> Pixels {
     if !zoomed_out {
         return resample_region(src, sw, sh, region, filter);
     }
-    let bytes = src.as_bytes();
+    let bytes = src.pixels;
     let key = ScaledKey {
         ptr: bytes.as_ptr() as usize,
         len: bytes.len(),
@@ -257,35 +307,34 @@ fn scaled_region(
         if !fresh {
             // Drop the old image before allocating the new one.
             *cache = None;
-            *cache = Some((key, imageops::resize(src, sw, sh, filter.into())));
+            let whole = Region {
+                x0: 0,
+                y0: 0,
+                x1: sw,
+                y1: sh,
+            };
+            *cache = Some((key, resample_region(src, sw, sh, whole, filter)));
         }
         let (_, scaled) = cache.as_ref().expect("cache was just filled");
-        imageops::crop_imm(
-            scaled,
-            region.x0,
-            region.y0,
-            region.width(),
-            region.height(),
-        )
-        .to_image()
+        scaled.crop(region)
     })
 }
 
 /// Render `src` into a `dst_w × dst_h` ARGB8888 buffer; see
 /// [`super::render`].
 pub(crate) fn render(
-    src: &DynamicImage,
-    viewport: &ViewportState,
+    src: Image<'_>,
+    viewport: &View,
     dst_w: u32,
     dst_h: u32,
     filter: FilterMethod,
 ) -> Vec<u8> {
     let mut buf = vec![0u8; dst_w as usize * dst_h as usize * 4];
-    if src.width() == 0 || src.height() == 0 {
+    if src.width == 0 || src.height == 0 {
         return buf;
     }
 
-    let (sw, sh) = scaled_size(src.width(), src.height(), viewport.scale);
+    let (sw, sh) = scaled_size(src.width, src.height, viewport.scale);
     let (rot_w, rot_h) = match viewport.rotation {
         90 | 270 => (sh, sw),
         _ => (sw, sh),
@@ -313,20 +362,24 @@ pub(crate) fn render(
 
     let region = unrotated_region(viewport.rotation, sw, sh, visible);
     let pixels = scaled_region(src, sw, sh, region, filter, viewport.scale < 1.0);
-    let pixels = match viewport.rotation {
-        90 => imageops::rotate90(&pixels),
-        180 => imageops::rotate180(&pixels),
-        270 => imageops::rotate270(&pixels),
-        _ => pixels,
-    };
-    debug_assert_eq!(pixels.dimensions(), (rx1 - rx0, ry1 - ry0));
+    let pixels = rotate(pixels, viewport.rotation);
+    debug_assert_eq!((pixels.width, pixels.height), (rx1 - rx0, ry1 - ry0));
 
     let left = (blit_x + rx0 as i64) as usize;
     let top = (blit_y + ry0 as i64) as usize;
-    for (row, line) in pixels.rows().enumerate() {
+    for (row, line) in pixels
+        .data
+        .chunks_exact(pixels.width as usize * 4)
+        .enumerate()
+    {
         let start = ((top + row) * dst_w as usize + left) * 4;
-        let dst = &mut buf[start..start + line.len() * 4];
-        for (out, Rgba([r, g, b, a])) in dst.as_chunks_mut::<4>().0.iter_mut().zip(line) {
+        let dst = &mut buf[start..start + line.len()];
+        for (out, [r, g, b, a]) in dst
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(line.as_chunks::<4>().0)
+        {
             // wl_shm ARGB8888 in little-endian memory: [B, G, R, A]
             out.copy_from_slice(&[*b, *g, *r, *a]);
         }

@@ -1,9 +1,11 @@
-use image::DynamicImage;
-
 use super::*;
 
-fn image(w: u32, h: u32) -> DynamicImage {
-    DynamicImage::new_rgba8(w, h)
+fn image(w: u32, h: u32) -> Bitmap {
+    Bitmap {
+        width: w,
+        height: h,
+        pixels: vec![0; w as usize * h as usize * 4],
+    }
 }
 
 #[test]
@@ -46,10 +48,7 @@ mod navigation {
     /// A folder of PNGs; names starting with `bad` hold a truncated file.
     fn folder(names: &[&str]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
-        let mut png = Vec::new();
-        image(3, 2)
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
+        let png = include_bytes!("../../../libimgvwr/tests/fixtures/4x4.png");
         for name in names {
             let bytes = if name.starts_with("bad") {
                 &png[..20]
@@ -71,7 +70,7 @@ mod navigation {
 
     fn open(dir: &Path, first: &str) -> (Navigator, ImageHolder, ViewportState) {
         let mut nav = Navigator::from_path(&dir.join(first)).unwrap();
-        let mut img = ImageHolder::Static(DynamicImage::new_rgba8(1, 1));
+        let mut img = ImageHolder::Static(placeholder());
         let mut vp = ViewportState::default();
         assert!(show_loadable(&mut nav, true, true, &mut img, &mut vp));
         (nav, img, vp)

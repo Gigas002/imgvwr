@@ -704,7 +704,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_complete_nushell",
- "image",
+ "imgvwr-gui-ui",
  "imgvwr-wayland",
  "libimgvwr",
  "serde",
@@ -713,6 +713,16 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "imgvwr-gui-ui"
+version = "1.2.0"
+dependencies = [
+ "pollster",
+ "tracing",
+ "vello",
+ "wgpu",
 ]
 
 [[package]]
@@ -873,12 +883,8 @@ dependencies = [
  "image",
  "jxl",
  "mp4parse",
- "pollster",
- "raw-window-handle",
  "tempfile",
  "tracing",
- "vello",
- "wgpu",
 ]
 
 [[package]]

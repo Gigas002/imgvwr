@@ -89,3 +89,14 @@ bindings map plain `Key` codes to actions. **Why**: xkbcommon is the platform's 
 **Alternatives**: libimgvwr keeping xkbcommon for names (the headless crate would link the
 keyboard library).
 
+### The renderer draws plain RGBA buffers
+
+**Decision**: `imgvwr-gui-ui` draws an `Image` (width, height, RGBA8 bytes) placed by a
+`View`; libimgvwr decodes into its own RGBA `Bitmap`; neither the design system nor the
+binary uses `image`. The CPU path's full resize is its own resampler, which matched
+`imageops::resize` byte for byte when it moved. **Why**: `image` is the domain's
+(CRATES.md), and a design system takes plain values. **Alternatives**: allowing `image`
+in the design system (the look would depend on the decoder), keeping frames in their
+decoded format (a pixel type per format in the renderer). **Cost**: an RGB image takes a
+third more memory (measured: 151 → 177 MB peak for a 24 MP JPEG).
+

@@ -19,18 +19,11 @@ gif = ["image/gif", "dep:tracing"]
 avif-anim = ["dep:dav1d", "dep:mp4parse", "dep:tracing"]
 webp-anim = ["webp", "dep:tracing"]
 apng = ["png", "dep:tracing"]
-gpu-vulkan = ["dep:wgpu", "dep:vello", "dep:pollster", "wgpu/vulkan", "wgpu/wgsl", "dep:tracing"]
-gpu-gles = ["dep:wgpu", "dep:vello", "dep:pollster", "wgpu/gles", "wgpu/wgsl", "dep:tracing"]
-dmabuf = ["gpu-vulkan", "dep:raw-window-handle"]
 
 [dependencies]
 image = { version = "0.25", default-features = false }
-# Logs from the animation loaders and the GPU renderer.
+# Logs from the animation loaders.
 tracing = { version = "0.1", optional = true }
-wgpu = { version = "30", optional = true, default-features = false, features = ["wgsl", "vulkan", "gles"] }
-vello = { version = "0.12", optional = true, default-features = false, features = ["wgpu"] }
-raw-window-handle = { version = "0.6", optional = true }
-pollster = { version = "1", optional = true }
 jxl = { version = "0.8", optional = true, default-features = false }
 dav1d = { version = "0.12", optional = true }
 mp4parse = { version = "0.17", optional = true, features = ["unstable-api"] }

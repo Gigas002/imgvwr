@@ -13,16 +13,17 @@ use tracing::{debug, info, warn};
 
 use std::path::Path;
 
-use image::DynamicImage;
+#[cfg(not(feature = "dmabuf"))]
+use imgvwr_gui_ui::renderer;
+#[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
+use imgvwr_gui_ui::renderer::gpu::GpuContext;
+use imgvwr_gui_ui::{FilterMethod, Image, View};
 use imgvwr_wayland::{InputEvent, WaylandContext};
 use libimgvwr::files::{Files, RealFiles};
-#[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
-use libimgvwr::renderer::gpu::GpuContext;
 use libimgvwr::{
     keybinds::{Action, Key},
-    loader,
+    loader::{self, Bitmap},
     navigator::Navigator,
-    renderer,
     viewport::ViewportState,
 };
 
@@ -33,7 +34,7 @@ mod tests;
 
 /// Holds either a static single image or an animated sequence of frames.
 enum ImageHolder {
-    Static(DynamicImage),
+    Static(Bitmap),
     #[cfg(any(
         feature = "gif",
         feature = "avif-anim",
@@ -42,14 +43,14 @@ enum ImageHolder {
         feature = "apng"
     ))]
     Animated {
-        frames: Vec<(DynamicImage, std::time::Duration)>,
+        frames: Vec<(Bitmap, std::time::Duration)>,
         current: usize,
         next_at: Instant,
     },
 }
 
 impl ImageHolder {
-    fn current(&self) -> &DynamicImage {
+    fn current(&self) -> &Bitmap {
         match self {
             Self::Static(img) => img,
             #[cfg(any(
@@ -123,6 +124,33 @@ struct EventOutcome {
     unfit: bool,
 }
 
+/// A transparent pixel, shown until an image is loaded.
+fn placeholder() -> Bitmap {
+    Bitmap {
+        width: 1,
+        height: 1,
+        pixels: vec![0; 4],
+    }
+}
+
+/// `bitmap` as the design system draws it.
+fn picture(bitmap: &Bitmap) -> Image<'_> {
+    Image {
+        width: bitmap.width,
+        height: bitmap.height,
+        pixels: &bitmap.pixels,
+    }
+}
+
+/// `viewport` as the design system places the image.
+fn view(viewport: &ViewportState) -> View {
+    View {
+        scale: viewport.scale,
+        offset: viewport.offset,
+        rotation: viewport.rotation,
+    }
+}
+
 fn make_title(path: &Path) -> String {
     let name = path
         .file_name()
@@ -133,15 +161,15 @@ fn make_title(path: &Path) -> String {
 
 /// Scale at which `img`, rotated by `rotation`, fits inside `window`.
 fn fit_scale(
-    img: &DynamicImage,
+    img: &Bitmap,
     rotation: u16,
     window: (u32, u32),
     min_scale: f32,
     max_scale: f32,
 ) -> f32 {
     let (w, h) = match rotation {
-        90 | 270 => (img.height(), img.width()),
-        _ => (img.width(), img.height()),
+        90 | 270 => (img.height, img.width),
+        _ => (img.width, img.height),
     };
     let sw = window.0 as f32 / w.max(1) as f32;
     let sh = window.1 as f32 / h.max(1) as f32;
@@ -208,7 +236,7 @@ fn anim_frames_to_holder(anim: loader::AnimFrames) -> ImageHolder {
         }
     } else {
         let img = anim.frames.into_iter().next().map(|(img, _)| img);
-        ImageHolder::Static(img.unwrap_or_else(|| image::DynamicImage::new_rgba8(1, 1)))
+        ImageHolder::Static(img.unwrap_or_else(placeholder))
     }
 }
 
@@ -416,7 +444,7 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn std::error::Error>> {
     let mut gpu_ctx = GpuContext::new()?;
 
     let mut navigator = Navigator::from_paths(&settings.paths)?;
-    let mut image = ImageHolder::Static(DynamicImage::new_rgba8(1, 1));
+    let mut image = ImageHolder::Static(placeholder());
     let mut viewport = ViewportState::default();
     if !show_loadable(&mut navigator, true, true, &mut image, &mut viewport) {
         return Err("none of the given images could be loaded".into());
@@ -506,7 +534,7 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn std::error::Error>> {
             let effective_filter = if settings.antialiasing {
                 settings.filter
             } else {
-                renderer::FilterMethod::Nearest
+                FilterMethod::Nearest
             };
 
             #[cfg(feature = "dmabuf")]
@@ -515,14 +543,20 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn std::error::Error>> {
                     gpu_ctx.configure_surface(w, h);
                     last_surface_size = (w, h);
                 }
-                gpu_ctx.render_and_present(image.current(), &viewport, w, h, effective_filter)?;
+                gpu_ctx.render_and_present(
+                    picture(image.current()),
+                    &view(&viewport),
+                    w,
+                    h,
+                    effective_filter,
+                )?;
             }
 
             #[cfg(not(feature = "dmabuf"))]
             {
                 let pixels = renderer::render(
-                    image.current(),
-                    &viewport,
+                    picture(image.current()),
+                    &view(&viewport),
                     w,
                     h,
                     effective_filter,

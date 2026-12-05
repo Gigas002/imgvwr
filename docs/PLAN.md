@@ -62,7 +62,7 @@ Unchanged: [README.md](../README.md).
 - [x] 1.2 Workspace lints; public items documented; libimgvwr's `Clock` and `Files` ports.
 - [x] 1.3 `imgvwr-wayland`: the Wayland module moves out of libimgvwr, with key names;
       bindings on plain key codes.
-- [ ] 1.4 libimgvwr hands out RGBA frames; `imgvwr-gui-ui`: the renderer on plain buffers,
+- [x] 1.4 libimgvwr hands out RGBA frames; `imgvwr-gui-ui`: the renderer on plain buffers,
       without `image`. Done when the CPU frames are identical and the GPU frames within
       the noise.
 - [ ] 1.5 The loop with its ports in `ui/`, `screens/viewer` as state + view model + view,
@@ -81,3 +81,9 @@ Unchanged: [README.md](../README.md).
 - 1.3: the 216 CPU sessions are identical. libimgvwr's `tracing` is optional now, on for
   the features that log (the animation loaders, the GPU renderer): the Wayland code was
   its only user in the other builds.
+- 1.4: the 216 CPU sessions are identical; the 150 GPU frames match the old code's
+  within its noise (this run: bit for bit). Before `image` left, the resampler over a
+  whole image was checked against `imageops::resize`: 300 resizes (6 sizes, 10 scales
+  from 0.01 to 3.3, every filter) identical, so the zoomed-out cache uses it. Peak RSS
+  showing a 24 MP JPEG in a headless sway (`scripts/measure.py`, 5 runs): 151.1 MB before,
+  177.3 MB after (+17 %, an RGB image held as RGBA), same time; within the risk's third.
