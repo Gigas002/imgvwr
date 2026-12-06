@@ -173,3 +173,15 @@ its own config file. It deletes files only on an explicit key press.
    - open a GIF whose frames decode to several GiB and check the viewer
      stays up.
 4. Check RSS.
+
+## 9. Audit pass after the architecture refactor (2026-12-07)
+
+Covers what the refactor wrote or moved (imgvwr-gui-ui with the renderers, imgvwr-wayland,
+the loop over its ports, the GPU tests' file lock). Gates green at the three feature levels
+(74, 117 and 165 tests); `scripts/stress.sh 20`: 20 × 4 binaries, 0 failures; coverage
+60.91 % of lines. The dmabuf build is still unverified (no GPU adapter in a headless sway).
+
+| Finding | Severity | Status |
+| ------- | -------- | ------ |
+| The GPU renderer's read-back (`read_target`, the frame copied to shared memory) unwraps the buffer mapping, so a lost GPU device panics. It is not reached by input, and without a device there is nothing to draw with. | low | Accepted |
+| The other `expect`s outside tests are on state set just before (the cache filled, the target rendered) and on keysyms the program names itself. | — | OK |
