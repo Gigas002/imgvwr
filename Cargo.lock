@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "imgvwr"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "clap",
  "clap_complete",
@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-gui-ui"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "pollster",
  "tracing",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-wayland"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "memmap2",
  "rustix",
@@ -877,7 +877,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "libimgvwr"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "dav1d 0.12.1",
  "image",
