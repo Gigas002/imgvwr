@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.2.0] - Unreleased
+## [Unreleased]
+
+## [1.2.0] - 2026-12-08
 
 libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` timeout, and `InputEvent::Scroll` carries wheel notches instead of raw axis units.
 
@@ -82,4 +84,7 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 
 ## [1.0.0] - 2026-04-19
 
-[Unreleased]: https://github.com/Gigas002/imgvwr/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Gigas002/imgvwr/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Gigas002/imgvwr/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/Gigas002/imgvwr/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/Gigas002/imgvwr/releases/tag/v1.0.0
