@@ -15,7 +15,7 @@ dmabuf = ["gpu-vulkan"]
 
 [dependencies]
 tracing = { version = "0.1", optional = true }
-wgpu = { version = "30", optional = true, default-features = false, features = ["wgsl", "vulkan", "gles"] }
+wgpu = { version = "31", optional = true, default-features = false, features = ["wgsl", "vulkan", "gles"] }
 vello = { version = "0.12", optional = true, default-features = false, features = ["wgpu"] }
 pollster = { version = "1", optional = true }
 
