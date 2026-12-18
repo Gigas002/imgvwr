@@ -130,6 +130,7 @@ impl Config {
                 decorations: o.decorations.or(b.decorations),
                 antialiasing: o.antialiasing.or(b.antialiasing),
                 background: o.background.or(b.background),
+                renderer: o.renderer.or(b.renderer),
             }),
             viewer: merge_section(base.viewer, overlay.viewer, |b, o| Viewer {
                 min_scale: o.min_scale.or(b.min_scale),
@@ -183,6 +184,7 @@ pub struct Window {
     pub decorations: Option<bool>,
     pub antialiasing: Option<bool>,
     pub background: Option<String>,
+    pub renderer: Option<RendererChoice>,
 }
 
 impl Default for Window {
@@ -191,8 +193,21 @@ impl Default for Window {
             decorations: Some(false),
             antialiasing: Some(false),
             background: Some("#000000".to_string()),
+            renderer: Some(RendererChoice::Auto),
         }
     }
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[cfg_attr(feature = "config", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "config", serde(rename_all = "kebab-case"))]
+pub enum RendererChoice {
+    #[default]
+    Auto,
+    Sw,
+    VelloCpu,
+    Vulkan,
+    Egl,
 }
 
 #[derive(Clone, Debug)]

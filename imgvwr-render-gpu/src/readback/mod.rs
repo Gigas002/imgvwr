@@ -105,20 +105,9 @@ impl ReadbackStaging {
                 .iter_mut()
                 .zip(row_data.as_chunks::<4>().0)
             {
-                // vello writes straight RGBA8 into Rgba8Unorm; wl_shm ARGB8888
-                // requires premultiplied little-endian [B, G, R, A].
-                let a = chunk[3];
-                if a == 255 {
-                    *out = [chunk[2], chunk[1], chunk[0], 255];
-                } else if a == 0 {
-                    *out = [0, 0, 0, 0];
-                } else {
-                    let af = u16::from(a);
-                    let r = ((u16::from(chunk[0]) * af + 127) / 255) as u8;
-                    let g = ((u16::from(chunk[1]) * af + 127) / 255) as u8;
-                    let b = ((u16::from(chunk[2]) * af + 127) / 255) as u8;
-                    *out = [b, g, r, a];
-                }
+                // `vello_gpu` writes premultiplied RGBA8 into Rgba8Unorm;
+                // wl_shm ARGB8888 is premultiplied little-endian [B, G, R, A].
+                *out = [chunk[2], chunk[1], chunk[0], chunk[3]];
             }
         }
         drop(raw);

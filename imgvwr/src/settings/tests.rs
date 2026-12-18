@@ -17,6 +17,28 @@ fn defaults_resolve_without_problems() {
     assert_eq!(s.scale_step, 0.08);
     assert_eq!(s.log_level, "warn");
     assert_eq!(s.background, renderer::Color::BLACK);
+    assert_eq!(s.renderer, RendererChoice::Auto);
+}
+
+#[test]
+fn renderer_choice_resolves_from_cli_and_config() {
+    let mut cfg = Config::default();
+    cfg.window.as_mut().unwrap().renderer = Some(RendererChoice::Sw);
+    let (s, problems) = resolve(&[], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::Sw);
+
+    let (s, problems) = resolve(&["--renderer", "vello-cpu"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::VelloCpu);
+
+    let (s, problems) = resolve(&["--renderer", "vulkan"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::Vulkan);
+
+    let (s, problems) = resolve(&["--renderer", "egl"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::Egl);
 }
 
 #[test]

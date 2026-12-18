@@ -11,7 +11,7 @@ name = "imgvwr"
 path = "src/main.rs"
 
 [features]
-default = ["png", "logging", "config", "keybinds"]
+default = ["png", "logging", "config", "keybinds", "cpu-vello"]
 logging = ["dep:tracing-subscriber"]
 config = ["dep:toml", "dep:serde", "dep:serde_ignored"]
 keybinds = []

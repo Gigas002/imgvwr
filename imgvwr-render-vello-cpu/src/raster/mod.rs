@@ -61,15 +61,17 @@ impl SourceKey {
     }
 }
 
-struct CachedLevel {
-    raw: Pixels,
-    pixmap: Arc<Pixmap>,
-}
-
 #[derive(Default)]
 struct SourceCache {
     key: Option<SourceKey>,
-    levels: Vec<CachedLevel>,
+    /// Lazily built level-0 pixmap; omitted entirely when rendering zoomed-out
+    /// mip levels so a 96 MP image never copies level 0 into RAM unless zoomed in.
+    level0: Option<Arc<Pixmap>>,
+    /// Mip levels 1, 2, 3, ... (index `i` corresponds to mip level `i + 1`).
+    mips: Vec<Arc<Pixmap>>,
+    /// Straight RGBA8 pixels of the deepest computed mip level (`mips.len()`),
+    /// retained only to halve the next deeper level without un-premultiplying.
+    deepest_raw: Option<Pixels>,
 }
 
 impl SourceCache {
@@ -82,36 +84,43 @@ impl SourceCache {
             return false;
         }
         let key = SourceKey::new(src, filter);
-        if self.key == Some(key) {
-            return true;
+        if self.key != Some(key) {
+            self.key = Some(key);
+            self.level0 = None;
+            self.mips.clear();
+            self.deepest_raw = None;
         }
-        self.key = Some(key);
-        let raw = Pixels {
-            width: src.width,
-            height: src.height,
-            data: src.pixels.to_vec(),
-        };
-        let pixmap = make_pixmap(&raw);
-        self.levels = vec![CachedLevel { raw, pixmap }];
         true
     }
 
-    fn level(&mut self, level: u32, filter: FilterMethod) -> Arc<Pixmap> {
-        while self.levels.len() <= level as usize {
-            let prev = &self.levels.last().expect("level 0 is always present").raw;
-            let next = halve(&prev.data, prev.width, prev.height, filter);
-            let pixmap = make_pixmap(&next);
-            self.levels.push(CachedLevel { raw: next, pixmap });
+    fn level(&mut self, src: Image<'_>, level: u32, filter: FilterMethod) -> Arc<Pixmap> {
+        if level == 0 {
+            if let Some(p) = &self.level0 {
+                return Arc::clone(p);
+            }
+            let p = make_pixmap(src.width, src.height, src.pixels.to_vec());
+            self.level0 = Some(Arc::clone(&p));
+            return p;
         }
-        Arc::clone(&self.levels[level as usize].pixmap)
+        let target = level as usize;
+        while self.mips.len() < target {
+            let next = match &self.deepest_raw {
+                Some(prev) => halve(&prev.data, prev.width, prev.height, filter),
+                None => halve(src.pixels, src.width, src.height, filter),
+            };
+            let pixmap = make_pixmap(next.width, next.height, next.data.clone());
+            self.mips.push(pixmap);
+            self.deepest_raw = Some(next);
+        }
+        Arc::clone(&self.mips[target - 1])
     }
 }
 
-fn make_pixmap(pixels: &Pixels) -> Arc<Pixmap> {
-    let w = u16::try_from(pixels.width).expect("checked <= u16::MAX");
-    let h = u16::try_from(pixels.height).expect("checked <= u16::MAX");
+fn make_pixmap(width: u32, height: u32, data: Vec<u8>) -> Arc<Pixmap> {
+    let w = u16::try_from(width).expect("checked <= u16::MAX");
+    let h = u16::try_from(height).expect("checked <= u16::MAX");
     Arc::new(Pixmap::from_parts(
-        pixels.data.clone(),
+        data,
         w,
         h,
         PixelMetadata::new(ImageAlphaType::Alpha, true),
@@ -207,7 +216,7 @@ impl VelloCpuRenderer {
         if self.source.prepare(src, filter) {
             let level = mip_level_for_scale(viewport.scale);
             let (lw, lh) = level_size(src.width, src.height, level);
-            let pixmap = self.source.level(level, filter);
+            let pixmap = self.source.level(src, level, filter);
 
             let to_window = image_transform(src.width, src.height, viewport, dst_w, dst_h)
                 * Affine::scale_non_uniform(

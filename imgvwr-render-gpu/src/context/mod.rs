@@ -1,21 +1,24 @@
-//! GPU rendering context owning the `wgpu` device, queue, vello renderer,
-//! source cache, render target, and optional Vulkan swapchain.
+//! GPU rendering context owning the `wgpu` device, queue, `vello_gpu` renderer,
+//! source texture cache, offscreen readback target, and optional Vulkan swapchain.
 
 #[cfg(test)]
 mod tests;
 
 use imgvwr_render::{Color, FilterMethod, Image, View};
-use vello::peniko::Color as VelloColor;
-use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
-
-fn to_vello_color(c: Color) -> VelloColor {
-    VelloColor::from_rgba8(c.r, c.g, c.b, c.a)
-}
+use vello_gpu::color::AlphaColor;
+use vello_gpu::{
+    ClearSettings, RenderError, RenderOptions, RenderTarget, RenderTargetConfig, Renderer,
+    Resources, Scene, TargetInit,
+};
 
 use crate::readback::ReadbackStaging;
 use crate::scene::SourceCache;
 #[cfg(feature = "dmabuf")]
 use crate::swapchain::{PresentError, SwapchainState};
+
+fn to_clear_color(c: Color) -> AlphaColor<vello_gpu::color::Srgb> {
+    AlphaColor::from_rgba8(c.r, c.g, c.b, c.a)
+}
 
 /// Errors produced during GPU initialisation.
 #[derive(Debug)]
@@ -24,8 +27,8 @@ pub enum GpuError {
     NoAdapter,
     /// The adapter refused a device.
     DeviceError(wgpu::RequestDeviceError),
-    /// vello could not set up its renderer.
-    Renderer(vello::Error),
+    /// `vello_gpu` could not render the scene.
+    Renderer(RenderError),
 }
 
 impl std::fmt::Display for GpuError {
@@ -33,7 +36,7 @@ impl std::fmt::Display for GpuError {
         match self {
             GpuError::NoAdapter => write!(f, "no suitable GPU adapter found"),
             GpuError::DeviceError(e) => write!(f, "GPU device error: {e}"),
-            GpuError::Renderer(e) => write!(f, "vello renderer error: {e}"),
+            GpuError::Renderer(e) => write!(f, "vello_gpu renderer error: {e}"),
         }
     }
 }
@@ -46,17 +49,18 @@ impl From<wgpu::RequestDeviceError> for GpuError {
     }
 }
 
-impl From<vello::Error> for GpuError {
-    fn from(e: vello::Error) -> Self {
+impl From<RenderError> for GpuError {
+    fn from(e: RenderError) -> Self {
         GpuError::Renderer(e)
     }
 }
 
-/// Owns the `wgpu` device and queue, the vello renderer, and per-image caches.
+/// Owns the `wgpu` device and queue, the `vello_gpu` renderer, and per-image caches.
 pub struct GpuContext {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Renderer,
+    resources: Resources,
     scene: Scene,
     source: SourceCache,
     target: Option<wgpu::Texture>,
@@ -65,19 +69,9 @@ pub struct GpuContext {
     swapchain: Option<SwapchainState>,
 }
 
-fn create_renderer(device: &wgpu::Device) -> Result<Renderer, GpuError> {
-    Ok(Renderer::new(
-        device,
-        RendererOptions {
-            antialiasing_support: AaSupport::area_only(),
-            ..Default::default()
-        },
-    )?)
-}
-
 fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("vello_target"),
+        label: Some("vello_gpu_target"),
         size: wgpu::Extent3d {
             width: w,
             height: h,
@@ -87,9 +81,7 @@ fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::STORAGE_BINDING
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })
 }
@@ -99,19 +91,40 @@ impl GpuContext {
         device: wgpu::Device,
         queue: wgpu::Queue,
         #[cfg(feature = "dmabuf")] swapchain: Option<SwapchainState>,
-    ) -> Result<Self, GpuError> {
-        let renderer = create_renderer(&device)?;
-        Ok(Self {
+    ) -> Self {
+        #[cfg(feature = "dmabuf")]
+        let (format, init_w, init_h) = match &swapchain {
+            Some(sc) => (
+                sc.config.format,
+                u16::try_from(sc.config.width).unwrap_or(u16::MAX).max(1),
+                u16::try_from(sc.config.height).unwrap_or(u16::MAX).max(1),
+            ),
+            None => (wgpu::TextureFormat::Rgba8Unorm, 1, 1),
+        };
+        #[cfg(not(feature = "dmabuf"))]
+        let (format, init_w, init_h) = (wgpu::TextureFormat::Rgba8Unorm, 1, 1);
+
+        let (renderer, resources) = Renderer::new(
+            &device,
+            &queue,
+            &RenderTargetConfig {
+                format,
+                width: init_w,
+                height: init_h,
+            },
+        );
+        Self {
             device,
             queue,
             renderer,
-            scene: Scene::new(),
+            resources,
+            scene: Scene::new(init_w, init_h),
             source: SourceCache::default(),
             target: None,
             readback: ReadbackStaging::default(),
             #[cfg(feature = "dmabuf")]
             swapchain,
-        })
+        }
     }
 
     /// Initialise a headless GPU context, preferring Vulkan over EGL when both
@@ -147,12 +160,12 @@ impl GpuContext {
     #[cfg(feature = "vulkan")]
     pub fn new_vulkan() -> Result<Self, GpuError> {
         let (device, queue) = pollster::block_on(crate::vulkan::init_device())?;
-        Self::from_device(
+        Ok(Self::from_device(
             device,
             queue,
             #[cfg(feature = "dmabuf")]
             None,
-        )
+        ))
     }
 
     /// Initialise a headless EGL / OpenGL ES GPU context (SHM readback).
@@ -163,12 +176,12 @@ impl GpuContext {
     #[cfg(feature = "egl")]
     pub fn new_egl() -> Result<Self, GpuError> {
         let (device, queue) = pollster::block_on(crate::egl::init_device())?;
-        Self::from_device(
+        Ok(Self::from_device(
             device,
             queue,
             #[cfg(feature = "dmabuf")]
             None,
-        )
+        ))
     }
 
     /// Initialise a Vulkan GPU context backed by a Wayland swapchain.
@@ -193,7 +206,12 @@ impl GpuContext {
                 height,
                 transparent,
             ))?;
-        Self::from_device(device, queue, Some(swapchain))
+        Ok(Self::from_device(device, queue, Some(swapchain)))
+    }
+
+    /// Hardware maximum 2D texture side supported by this device.
+    pub fn max_texture_dimension(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
     }
 
     /// Reconfigure the swapchain after a window resize.
@@ -204,6 +222,54 @@ impl GpuContext {
         }
     }
 
+    fn ensure_scene_size(&mut self, dst_w: u16, dst_h: u16) {
+        if self.scene.width() != dst_w || self.scene.height() != dst_h {
+            self.scene = Scene::new(dst_w, dst_h);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_into_view(
+        &mut self,
+        src: Image<'_>,
+        viewport: &View,
+        dst_w: u32,
+        dst_h: u32,
+        filter: FilterMethod,
+        background: Color,
+        encoder: &mut wgpu::CommandEncoder,
+        target_view: &wgpu::TextureView,
+    ) -> Result<(), RenderError> {
+        let w16 = u16::try_from(dst_w).unwrap_or(u16::MAX).max(1);
+        let h16 = u16::try_from(dst_h).unwrap_or(u16::MAX).max(1);
+        self.ensure_scene_size(w16, h16);
+        self.source.encode(
+            &self.device,
+            &self.queue,
+            &mut self.scene,
+            src,
+            viewport,
+            dst_w,
+            dst_h,
+            filter,
+        );
+        let mut opts = RenderOptions::default();
+        opts.target_init = TargetInit::Clear(ClearSettings::Viewport {
+            color: to_clear_color(background),
+        });
+        self.renderer.render(
+            &self.scene,
+            &mut self.resources,
+            encoder,
+            RenderTarget {
+                view: target_view,
+                depth_view: None,
+            },
+            self.source.bindings(),
+            opts,
+        )
+    }
+
     pub(crate) fn render_to_target(
         &mut self,
         src: Image<'_>,
@@ -211,11 +277,8 @@ impl GpuContext {
         dst_w: u32,
         dst_h: u32,
         filter: FilterMethod,
-        background: VelloColor,
-    ) -> Result<(), vello::Error> {
-        self.source
-            .encode(&mut self.scene, src, viewport, dst_w, dst_h, filter);
-
+        background: Color,
+    ) -> Result<(), RenderError> {
         let stale = self
             .target
             .as_ref()
@@ -223,21 +286,27 @@ impl GpuContext {
         if stale {
             self.target = Some(make_target(&self.device, dst_w, dst_h));
         }
-        let target = self.target.as_ref().expect("target was just created");
-        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+        let target_view = self
+            .target
+            .as_ref()
+            .expect("target was just created")
+            .create_view(&wgpu::TextureViewDescriptor::default());
 
-        self.renderer.render_to_texture(
-            &self.device,
-            &self.queue,
-            &self.scene,
-            &view,
-            &RenderParams {
-                base_color: background,
-                width: dst_w,
-                height: dst_h,
-                antialiasing_method: AaConfig::Area,
-            },
-        )
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.render_into_view(
+            src,
+            viewport,
+            dst_w,
+            dst_h,
+            filter,
+            background,
+            &mut encoder,
+            &target_view,
+        )?;
+        self.queue.submit(std::iter::once(encoder.finish()));
+        Ok(())
     }
 
     pub(crate) fn read_target_into(&mut self, dst: &mut [u8]) {
@@ -252,7 +321,7 @@ impl GpuContext {
         );
     }
 
-    /// Render `src` and present it to the Wayland Vulkan swapchain.
+    /// Render `src` directly onto the Wayland Vulkan swapchain and present it.
     ///
     /// # Errors
     ///
@@ -292,30 +361,23 @@ impl GpuContext {
             }
         };
 
-        self.render_to_target(
+        let frame_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.render_into_view(
             src,
             viewport,
             dst_w,
             dst_h,
             filter,
-            to_vello_color(background),
+            background,
+            &mut encoder,
+            &frame_view,
         )
         .map_err(PresentError::Render)?;
-        let target_view = self
-            .target
-            .as_ref()
-            .expect("target was just rendered")
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        let frame_view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let sc = self.swapchain.as_ref().expect("swapchain not initialised");
-        sc.blitter
-            .copy(&self.device, &mut encoder, &target_view, &frame_view);
 
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);
@@ -342,18 +404,14 @@ pub fn render_into(
         dst_w as usize * dst_h as usize * 4,
         "destination slice length must match dst_w * dst_h * 4"
     );
-    let rendered = gpu.render_to_target(
-        src,
-        viewport,
-        dst_w,
-        dst_h,
-        filter,
-        to_vello_color(background),
-    );
+    if dst_w == 0 || dst_h == 0 {
+        return;
+    }
+    let rendered = gpu.render_to_target(src, viewport, dst_w, dst_h, filter, background);
     match rendered {
         Ok(()) => gpu.read_target_into(dst),
         Err(e) => {
-            tracing::error!(error = %e, "vello render failed");
+            tracing::error!(error = %e, "vello_gpu render failed");
             let bg = background.to_premul_bgra8();
             for px in dst.as_chunks_mut::<4>().0 {
                 px.copy_from_slice(&bg);

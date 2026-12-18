@@ -161,4 +161,24 @@ navigation and rotation on `wl_keyboard.repeat_info`, and set cursor shapes via
 **Why**: consistent rendering across CPU/GPU/swapchain, responsive browsing on large
 images, crisp HiDPI display, and safe key repeat that cannot accidentally bulk-delete.
 
+### 2026-12-18: Benchmark spike locks `vello_gpu 0.5` for GPU and `cpu-vello` in default features
+
+Measured with `scripts/measure.py` at 1920×1080 (`FilterMethod::Triangle`, panning) on
+RTX 3060 Laptop GPU (Vulkan) + Ryzen CPU:
+
+- **`vello 0.12` vs `vello_gpu 0.5` (Vulkan, SHM readback)**:
+  - 24 MP zoomed-out (`scale=0.32`, 40 frames, n=8): `535.94 ms` (676.5 MB RSS) → **`447.52 ms` (-16.5 %, 570.4 MB RSS)**
+  - 24 MP zoomed-in (`scale=2.5`, 40 frames, n=8): `496.67 ms` (653.6 MB RSS) → **`412.43 ms` (-17.0 %, 638.9 MB RSS)**
+  - 96 MP zoomed-in (`scale=2.5`, 20 frames, n=5): `565.60 ms` (1213.6 MB RSS) → **`573.62 ms` (+1.4 %, 822.1 MB RSS, -391.5 MB RSS)** while uploading full 12000×8000 texture without 8192-atlas crop churn.
+- **`sw` vs `vello_cpu 0.5` (CPU, zero-copy SHM)**:
+  - 24 MP zoomed-out (`scale=0.32`, 40 frames, n=6): `307.31 ms` (229.7 MB RSS) → **`183.85 ms` (-40.2 %, 151.4 MB RSS)**
+  - 24 MP zoomed-in (`scale=2.5`, 40 frames, n=6): `1.110 s` (123.8 MB RSS) → **`148.13 ms` (-86.7 %, 7.5× faster, 197.1 MB RSS)**
+  - 96 MP zoomed-in (`scale=2.5`, 20 frames, n=5): `694.64 ms` (398.4 MB RSS) → **`283.10 ms` (-59.2 %, 746.4 MB RSS)**
+
+**Decision**:
+- Migrate `imgvwr-render-gpu` from `vello 0.12` to `vello_gpu 0.5` (`default-features = false, features = ["wgpu", "full_image_support"]`): faster on 24 MP, far lower RSS, renders directly to the swapchain without `TextureBlitter`, works on EGL/GLES 3.0 without compute shaders, and shares `vello_common 0.5` with `vello_cpu 0.5`.
+- Include `cpu-vello` in `imgvwr`'s `default` features (`imgvwr-render-sw` remains always compiled in for `--no-default-features` and `--renderer sw`).
+- Expose runtime selection via `window.renderer` / `--renderer` (`auto | sw | vello-cpu | vulkan | egl`).
+
+
 

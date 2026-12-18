@@ -52,7 +52,7 @@ flowchart TD
 | `imgvwr-render` |  |  |  |
 | `imgvwr-render-sw` | `imgvwr-render` |  |  |
 | `imgvwr-render-vello-cpu` | `imgvwr-render` |  | `vello_cpu` |
-| `imgvwr-render-gpu` | `imgvwr-render` |  | `vello`, `vello_gpu`, `wgpu` |
+| `imgvwr-render-gpu` | `imgvwr-render` |  | `vello_gpu`, `wgpu` |
 | `imgvwr` | `imgvwr-render`, `imgvwr-render-gpu`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-wayland`, `libimgvwr` |  | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
@@ -64,7 +64,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `image`, `ratatui`, `raw-window-handle`, `serde_json`, `toml`, `tracing-subscriber`, `vello`, `vello_cpu`, `vello_gpu`, `wayland-client`, `wayland-protocols`, `wgpu`, `xkbcommon`
+  `clap`, `crossterm`, `dirs`, `image`, `ratatui`, `raw-window-handle`, `serde_json`, `toml`, `tracing-subscriber`, `vello_cpu`, `vello_gpu`, `wayland-client`, `wayland-protocols`, `wgpu`, `xkbcommon`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.

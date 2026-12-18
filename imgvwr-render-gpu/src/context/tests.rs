@@ -1,7 +1,6 @@
 use std::fs::File;
 
 use super::*;
-use crate::scene::MAX_ATLAS_SIDE;
 
 struct Owned {
     width: u32,
@@ -108,12 +107,13 @@ fn renders_semi_transparent_image_premultiplied() {
 }
 
 #[test]
-fn renders_image_larger_than_atlas() {
+fn renders_image_larger_than_max_texture() {
     let Some(mut gpu) = gpu() else {
         eprintln!("no GPU adapter available, skipping");
         return;
     };
-    let src = Owned::solid(MAX_ATLAS_SIDE + 100, 4, [0, 255, 0, 255]);
+    let oversize = gpu.ctx.max_texture_dimension() + 100;
+    let src = Owned::solid(oversize, 4, [0, 255, 0, 255]);
     let buf = render(
         src.image(),
         &View::default(),

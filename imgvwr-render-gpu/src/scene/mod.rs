@@ -1,25 +1,22 @@
-//! Vello scene construction, source mip cache, transform math, and visible-crop
-//! computation for the GPU rasterizer.
+//! `vello_gpu` scene construction, GPU texture mip cache, transform math, and
+//! visible-crop fallback for images exceeding the hardware texture size limit.
 
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
-
 use imgvwr_render::mip::{crop_rgba, halve, level_size, mip_level_for_scale};
 use imgvwr_render::{FilterMethod, Image, Pixels, View};
-use vello::Scene;
-use vello::kurbo::{Affine, Point, Rect};
-use vello::peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality};
-
-/// Largest image side vello can place in its image atlas.
-pub const MAX_ATLAS_SIDE: u32 = 8192;
+use vello_gpu::kurbo::{Affine, Point, Rect};
+use vello_gpu::peniko::{ImageQuality, ImageSampler};
+use vello_gpu::{
+    Image as VelloImage, ImageSource, Scene, TextureBindings, TextureId, TextureRegion,
+};
 
 /// Extra source pixels kept around a visible crop so filter taps at the
 /// window edge read real neighbours instead of clamped edge pixels.
 const CROP_MARGIN: f64 = 2.0;
 
-/// Map a [`FilterMethod`] onto vello's image sampling quality.
+/// Map a [`FilterMethod`] onto `vello_gpu`'s image sampling quality.
 pub fn image_quality(filter: FilterMethod) -> ImageQuality {
     match filter {
         FilterMethod::Nearest => ImageQuality::Low,
@@ -105,52 +102,161 @@ impl SourceKey {
     }
 }
 
-/// Pre-scaled RGBA8 copies of the current source image, cached as vello
-/// [`ImageData`] so unchanged levels are uploaded to the atlas once.
-#[derive(Default)]
+struct UploadedTexture {
+    id: TextureId,
+    _texture: wgpu::Texture,
+}
+
+struct UploadedCrop {
+    level: u32,
+    rect: CropRect,
+    id: TextureId,
+    _texture: wgpu::Texture,
+}
+
+/// GPU-side mip texture cache for the current source image.
+///
+/// Level 0 is never copied into persistent CPU RAM: straight pixels are
+/// uploaded directly (or premultiplied in a transient buffer when the image
+/// has transparency) to a `wgpu::Texture` and bound via [`TextureBindings`].
 pub(crate) struct SourceCache {
     key: Option<SourceKey>,
-    levels: Vec<ImageData>,
-    crop: Option<(u32, CropRect, ImageData)>,
+    /// Straight RGBA8 pixels for mip levels 1, 2, ... (index `i` is level `i + 1`).
+    mip_raw: Vec<Pixels>,
+    /// Uploaded GPU textures for mip levels 0, 1, 2, ... (lazily populated).
+    levels: Vec<Option<UploadedTexture>>,
+    /// Uploaded visible-crop texture when a level exceeds hardware texture limits.
+    crop: Option<UploadedCrop>,
+    bindings: TextureBindings,
+    next_id: u64,
+}
+
+impl Default for SourceCache {
+    fn default() -> Self {
+        Self {
+            key: None,
+            mip_raw: Vec::new(),
+            levels: Vec::new(),
+            crop: None,
+            bindings: TextureBindings::new(),
+            next_id: 1,
+        }
+    }
 }
 
 impl SourceCache {
+    fn alloc_id(&mut self) -> TextureId {
+        let id = TextureId(self.next_id);
+        self.next_id = self.next_id.wrapping_add(1).max(1);
+        id
+    }
+
     fn prepare(&mut self, src: Image<'_>, filter: FilterMethod) {
         let key = SourceKey::new(src, filter);
         if self.key == Some(key) {
             return;
         }
         self.key = Some(key);
-        self.levels = vec![rgba_image_data(Pixels {
-            width: src.width,
-            height: src.height,
-            data: src.pixels.to_vec(),
-        })];
+        self.mip_raw.clear();
+        self.levels.clear();
         self.crop = None;
+        self.bindings = TextureBindings::new();
     }
 
-    fn level(&mut self, level: u32, filter: FilterMethod) -> &ImageData {
-        while self.levels.len() <= level as usize {
-            let prev = self.levels.last().expect("level 0 is always present");
-            let next = halve(prev.data.data(), prev.width, prev.height, filter);
-            self.levels.push(rgba_image_data(next));
+    fn ensure_mip_raw(&mut self, src: Image<'_>, level: u32, filter: FilterMethod) {
+        let needed = level as usize;
+        while self.mip_raw.len() < needed {
+            let next = match self.mip_raw.last() {
+                Some(prev) => halve(&prev.data, prev.width, prev.height, filter),
+                None => halve(src.pixels, src.width, src.height, filter),
+            };
+            self.mip_raw.push(next);
         }
-        &self.levels[level as usize]
     }
 
-    fn crop(&mut self, level: u32, rect: CropRect) -> &ImageData {
-        let fresh = matches!(&self.crop, Some((l, r, _)) if *l == level && *r == rect);
-        if !fresh {
-            let src = &self.levels[level as usize];
-            let cropped = crop_rgba(src.data.data(), src.width, rect);
-            self.crop = Some((level, rect, rgba_image_data(cropped)));
+    fn level_pixels<'a>(&'a self, src: Image<'a>, level: u32) -> (u32, u32, &'a [u8]) {
+        if level == 0 {
+            (src.width, src.height, src.pixels)
+        } else {
+            let p = &self.mip_raw[level as usize - 1];
+            (p.width, p.height, &p.data)
         }
-        &self.crop.as_ref().expect("crop was just set").2
     }
 
-    /// Encode the image draw for this frame into `scene`.
+    fn ensure_uploaded_level(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        src: Image<'_>,
+        level: u32,
+        filter: FilterMethod,
+    ) -> TextureId {
+        let idx = level as usize;
+        if self.levels.len() <= idx {
+            self.levels.resize_with(idx + 1, || None);
+        }
+        if let Some(uploaded) = &self.levels[idx] {
+            return uploaded.id;
+        }
+        if level > 0 {
+            self.ensure_mip_raw(src, level, filter);
+        }
+        let (w, h, pixels) = self.level_pixels(src, level);
+        let tex = upload_premultiplied(device, queue, w, h, pixels);
+        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let id = self.alloc_id();
+        self.bindings.insert(id, view);
+        self.levels[idx] = Some(UploadedTexture { id, _texture: tex });
+        id
+    }
+
+    fn ensure_uploaded_crop(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        src: Image<'_>,
+        level: u32,
+        rect: CropRect,
+        filter: FilterMethod,
+    ) -> TextureId {
+        if let Some(existing) = &self.crop
+            && existing.level == level
+            && existing.rect == rect
+        {
+            return existing.id;
+        }
+        if let Some(old) = self.crop.take() {
+            self.bindings.remove(old.id);
+        }
+        if level > 0 {
+            self.ensure_mip_raw(src, level, filter);
+        }
+        let (lw, _lh, pixels) = self.level_pixels(src, level);
+        let cropped = crop_rgba(pixels, lw, rect);
+        let tex = upload_premultiplied(device, queue, cropped.width, cropped.height, &cropped.data);
+        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let id = self.alloc_id();
+        self.bindings.insert(id, view);
+        self.crop = Some(UploadedCrop {
+            level,
+            rect,
+            id,
+            _texture: tex,
+        });
+        id
+    }
+
+    pub(crate) fn bindings(&self) -> &TextureBindings {
+        &self.bindings
+    }
+
+    /// Encode the image draw for this frame into `scene` and ensure its texture
+    /// is uploaded and bound in [`Self::bindings`].
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn encode(
         &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
         scene: &mut Scene,
         src: Image<'_>,
         viewport: &View,
@@ -159,8 +265,12 @@ impl SourceCache {
         filter: FilterMethod,
     ) {
         scene.reset();
+        if src.width == 0 || src.height == 0 {
+            return;
+        }
         self.prepare(src, filter);
 
+        let max_dim = device.limits().max_texture_dimension_2d;
         let to_window = image_transform(src.width, src.height, viewport, dst_w, dst_h);
         let mut level = mip_level_for_scale(viewport.scale);
 
@@ -172,41 +282,110 @@ impl SourceCache {
                     f64::from(src.height) / f64::from(lh),
                 );
 
-            let fits_atlas = lw <= MAX_ATLAS_SIDE && lh <= MAX_ATLAS_SIDE;
-            let image = self.level(level, filter);
-            debug_assert_eq!((image.width, image.height), (lw, lh));
-
-            let (image, transform) = if fits_atlas {
-                (image, to_window)
+            let fits_texture = lw <= max_dim && lh <= max_dim;
+            let (tex_id, draw_w, draw_h, transform) = if fits_texture {
+                let id = self.ensure_uploaded_level(device, queue, src, level, filter);
+                (id, lw, lh, to_window)
             } else {
                 let Some(rect) = visible_crop(to_window, lw, lh, dst_w, dst_h) else {
                     return;
                 };
-                if rect.2 > MAX_ATLAS_SIDE || rect.3 > MAX_ATLAS_SIDE {
+                if rect.2 > max_dim || rect.3 > max_dim {
+                    if lw <= 1 && lh <= 1 {
+                        return;
+                    }
                     level += 1;
                     continue;
                 }
-                let crop = self.crop(level, rect);
+                let id = self.ensure_uploaded_crop(device, queue, src, level, rect, filter);
                 (
-                    crop,
+                    id,
+                    rect.2,
+                    rect.3,
                     to_window * Affine::translate((f64::from(rect.0), f64::from(rect.1))),
                 )
             };
 
-            let brush = ImageBrush::new(image.clone()).with_quality(image_quality(filter));
-            scene.draw_image(&brush, transform);
+            scene.set_transform(transform);
+            scene.set_paint(VelloImage {
+                image: ImageSource::external_texture(tex_id, TextureRegion::Full, false),
+                sampler: ImageSampler {
+                    quality: image_quality(filter),
+                    ..Default::default()
+                },
+            });
+            scene.fill_rect(&Rect::new(0.0, 0.0, f64::from(draw_w), f64::from(draw_h)));
             return;
         }
     }
 }
 
-fn rgba_image_data(img: Pixels) -> ImageData {
-    let (width, height) = (img.width, img.height);
-    ImageData {
-        data: Blob::new(Arc::new(img.data)),
-        format: ImageFormat::Rgba8,
-        alpha_type: ImageAlphaType::Alpha,
-        width,
-        height,
-    }
+/// Upload straight RGBA8 pixels to a `wgpu::Texture` in premultiplied RGBA8
+/// format as required by `vello_gpu::TextureBindings`.
+fn upload_premultiplied(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    width: u32,
+    height: u32,
+    straight_rgba: &[u8],
+) -> wgpu::Texture {
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("imgvwr_source_texture"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+
+    let has_alpha = straight_rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|px| px[3] < 255);
+    let owned_premul: Option<Vec<u8>> = if has_alpha {
+        let mut buf = straight_rgba.to_vec();
+        for px in buf.as_chunks_mut::<4>().0 {
+            let a = px[3];
+            if a == 0 {
+                *px = [0, 0, 0, 0];
+            } else if a < 255 {
+                let af = u16::from(a);
+                px[0] = ((u16::from(px[0]) * af + 127) / 255) as u8;
+                px[1] = ((u16::from(px[1]) * af + 127) / 255) as u8;
+                px[2] = ((u16::from(px[2]) * af + 127) / 255) as u8;
+            }
+        }
+        Some(buf)
+    } else {
+        None
+    };
+
+    let upload = owned_premul.as_deref().unwrap_or(straight_rgba);
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        upload,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width * 4),
+            rows_per_image: Some(height),
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    tex
 }

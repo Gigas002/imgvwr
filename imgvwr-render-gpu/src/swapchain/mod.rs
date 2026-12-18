@@ -10,8 +10,8 @@ pub enum PresentError {
     CreateSurface(wgpu::CreateSurfaceError),
     /// Swapchain texture acquisition failed with a non-recoverable status.
     Unavailable(&'static str),
-    /// vello failed to render the scene.
-    Render(vello::Error),
+    /// `vello_gpu` failed to render the scene.
+    Render(vello_gpu::RenderError),
 }
 
 impl std::fmt::Display for PresentError {
@@ -30,8 +30,6 @@ impl std::error::Error for PresentError {}
 pub(crate) struct SwapchainState {
     pub surface: wgpu::Surface<'static>,
     pub config: wgpu::SurfaceConfiguration,
-    /// Copies the vello storage target onto the swapchain texture.
-    pub blitter: wgpu::util::TextureBlitter,
 }
 
 impl SwapchainState {
@@ -57,16 +55,17 @@ impl SwapchainState {
             .unwrap_or(caps.formats[0]);
 
         let alpha_mode = if transparent {
+            // `vello_gpu` outputs premultiplied alpha.
             if caps
-                .alpha_modes
-                .contains(&wgpu::CompositeAlphaMode::PostMultiplied)
-            {
-                wgpu::CompositeAlphaMode::PostMultiplied
-            } else if caps
                 .alpha_modes
                 .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
             {
                 wgpu::CompositeAlphaMode::PreMultiplied
+            } else if caps
+                .alpha_modes
+                .contains(&wgpu::CompositeAlphaMode::PostMultiplied)
+            {
+                wgpu::CompositeAlphaMode::PostMultiplied
             } else {
                 tracing::warn!(
                     modes = ?caps.alpha_modes,
@@ -95,12 +94,7 @@ impl SwapchainState {
         };
         surface.configure(device, &config);
 
-        let blitter = wgpu::util::TextureBlitter::new(device, surface_format);
-        Self {
-            surface,
-            config,
-            blitter,
-        }
+        Self { surface, config }
     }
 
     pub(crate) fn configure(&mut self, device: &wgpu::Device, width: u32, height: u32) {

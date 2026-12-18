@@ -72,6 +72,7 @@ fn merge_overlay_wins_on_conflict() {
             decorations: Some(false),
             antialiasing: Some(true),
             background: Some("#112233".into()),
+            renderer: Some(RendererChoice::Sw),
         }),
         viewer: None,
         keybindings: None,
@@ -82,6 +83,7 @@ fn merge_overlay_wins_on_conflict() {
             decorations: Some(true),
             antialiasing: None,
             background: None,
+            renderer: Some(RendererChoice::VelloCpu),
         }),
         viewer: None,
         keybindings: None,
@@ -92,6 +94,7 @@ fn merge_overlay_wins_on_conflict() {
     assert_eq!(w.decorations, Some(true));
     assert_eq!(w.antialiasing, Some(true));
     assert_eq!(w.background.as_deref(), Some("#112233"));
+    assert_eq!(w.renderer, Some(RendererChoice::VelloCpu));
 }
 
 #[test]

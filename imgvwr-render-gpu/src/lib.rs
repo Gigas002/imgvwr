@@ -1,4 +1,4 @@
-//! GPU rasterizer for `imgvwr` built on `wgpu` and `vello`, with strictly
+//! GPU rasterizer for `imgvwr` built on `wgpu` and `vello_gpu`, with strictly
 //! separated Vulkan (`vulkan` feature) and EGL/OpenGL ES (`egl` feature)
 //! backends and optional Vulkan swapchain presentation (`dmabuf` feature).
 

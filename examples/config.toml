@@ -14,6 +14,11 @@ antialiasing = false
 # rendering paths: "#RRGGBB", "#RRGGBBAA", or "transparent".
 background = "#000000"
 
+# Rasterizer backend: "auto" | "sw" | "vello-cpu" | "vulkan" | "egl".
+# "auto" selects the highest available compiled backend in priority order:
+# dmabuf/vulkan -> vulkan -> egl -> vello-cpu -> sw.
+renderer = "auto"
+
 # ── Viewer ────────────────────────────────────────────────────────────────────
 [viewer]
 # Minimum zoom-out factor (1.0 = original size).

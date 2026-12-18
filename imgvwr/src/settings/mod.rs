@@ -9,7 +9,7 @@ use libimgvwr::keybinds::{Key, KeybindMap};
 
 use crate::{
     cli::Cli,
-    config::{Config, FilterMethod, Keybindings},
+    config::{Config, FilterMethod, Keybindings, RendererChoice},
 };
 
 pub(crate) struct AppSettings {
@@ -17,6 +17,7 @@ pub(crate) struct AppSettings {
     pub(crate) decorations: bool,
     pub(crate) antialiasing: bool,
     pub(crate) background: renderer::Color,
+    pub(crate) renderer: RendererChoice,
     pub(crate) min_scale: f32,
     pub(crate) max_scale: f32,
     pub(crate) scale_step: f32,
@@ -56,6 +57,10 @@ impl AppSettings {
                 cli.background.as_deref().or(window.background.as_deref()),
                 problems,
             ),
+            renderer: cli
+                .renderer
+                .or(window.renderer)
+                .unwrap_or(RendererChoice::Auto),
             min_scale,
             max_scale,
             scale_step: scale_step(cli.scale_step.or(viewer.scale_step), problems),

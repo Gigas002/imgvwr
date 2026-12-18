@@ -46,9 +46,9 @@ A minimal, fast image viewer for Wayland, written in Rust.
 | `gif`         | no      | GIF (animated) decoding                          |
 | `apng`        | no      | Animated PNG decoding                            |
 | `decorations` | no      | Server-side window decorations                   |
-| `cpu-vello`   | no      | CPU rendering via SIMD/multithreaded vello_cpu   |
-| `gpu-vulkan`  | no      | GPU rendering via vello on wgpu/Vulkan           |
-| `gpu-egl`     | no      | GPU rendering via vello on wgpu/EGL (OpenGL ES)  |
+| `cpu-vello`   | yes     | CPU rendering via SIMD/multithreaded vello_cpu   |
+| `gpu-vulkan`  | no      | GPU rendering via vello_gpu on wgpu/Vulkan       |
+| `gpu-egl`     | no      | GPU rendering via vello_gpu on wgpu/EGL (GLES)   |
 | `dmabuf`      | no      | DMA-BUF zero-copy display (implies `gpu-vulkan`) |
 | `logging`     | yes     | `RUST_LOG`-driven tracing output                 |
 | `config`      | yes     | TOML config file parsing                         |
@@ -106,6 +106,7 @@ default) instead of being silently ignored.
 | `-d, --decorations [true\|false]`  | Override window decoration setting                                           |
 | `-a, --antialiasing [true\|false]` | Override antialiasing setting                                                |
 | `--background <COLOR>`             | Window background color (`#RRGGBB`, `#RRGGBBAA`, or `transparent`; default `#000000`) |
+| `--renderer <BACKEND>`             | Rasterizer backend: `auto`, `sw`, `vello-cpu`, `vulkan`, `egl` (default `auto`) |
 | `--min-scale <FLOAT>`              | Minimum zoom factor (e.g. `0.1`)                                             |
 | `--max-scale <FLOAT>`              | Maximum zoom factor (e.g. `100.0`)                                           |
 | `--scale-step <FLOAT>`             | Zoom step per scroll notch (e.g. `0.1`)                                      |

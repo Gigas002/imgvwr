@@ -37,8 +37,12 @@ pub(crate) async fn init_device() -> Result<(wgpu::Device, wgpu::Queue), GpuErro
         "GPU adapter selected (vulkan)"
     );
 
+    let limits = adapter.limits();
     let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor::default())
+        .request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        })
         .await?;
     Ok((device, queue))
 }
@@ -96,8 +100,12 @@ pub(crate) async fn init_device_with_surface(
         "GPU adapter selected (vulkan/dmabuf swapchain)"
     );
 
+    let limits = adapter.limits();
     let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor::default())
+        .request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        })
         .await?;
 
     let swapchain = SwapchainState::new(&adapter, &device, surface, width, height, transparent);

@@ -34,8 +34,12 @@ pub(crate) async fn init_device() -> Result<(wgpu::Device, wgpu::Queue), GpuErro
         "GPU adapter selected (egl)"
     );
 
+    let limits = adapter.limits();
     let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor::default())
+        .request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        })
         .await?;
     Ok((device, queue))
 }
