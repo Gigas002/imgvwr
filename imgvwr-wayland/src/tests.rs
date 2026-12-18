@@ -1,3 +1,6 @@
+use std::time::Duration;
+
+use super::keyboard::RepeatTracker;
 use super::{ScaleState, ScrollFrame};
 
 #[test]
@@ -85,4 +88,70 @@ fn pointer_coordinates_and_deltas_scale_to_physical_pixels() {
     s.fractional_scale_120 = Some(180); // 1.5x
     assert_eq!(s.logical_to_physical(100.0, 200.0), (150.0, 300.0));
     assert_eq!(s.logical_to_physical(-4.0, 6.0), (-6.0, 9.0));
+}
+
+#[test]
+fn key_repeat_fires_after_delay_at_configured_rate() {
+    let ms = Duration::from_millis;
+    let mut r = RepeatTracker::default();
+    r.set_info(20, 400); // 20 Hz = 50 ms interval, 400 ms initial delay
+    r.key_pressed(106, 0xff53, true);
+
+    assert_eq!(r.next_repeat_in(ms(100)), Some(ms(400)));
+    assert_eq!(r.tick(ms(499)), None);
+    assert_eq!(r.tick(ms(500)), Some(0xff53));
+    assert_eq!(r.next_repeat_in(ms(500)), Some(ms(50)));
+    assert_eq!(r.tick(ms(549)), None);
+    assert_eq!(r.tick(ms(550)), Some(0xff53));
+}
+
+#[test]
+fn key_repeat_cancels_on_matching_release_or_leave_and_ignores_other_keys() {
+    let ms = Duration::from_millis;
+    let mut r = RepeatTracker::default();
+    r.set_info(25, 300);
+    r.key_pressed(106, 0xff53, true);
+    assert_eq!(r.next_repeat_in(ms(0)), Some(ms(300)));
+
+    // Releasing an unrelated key must not cancel the held key's repeat.
+    r.key_released(42);
+    assert_eq!(r.next_repeat_in(ms(100)), Some(ms(200)));
+
+    // Releasing the held key cancels repeat.
+    r.key_released(106);
+    assert_eq!(r.next_repeat_in(ms(100)), None);
+    assert_eq!(r.tick(ms(500)), None);
+
+    // Focus loss (wl_keyboard.leave) cancels repeat.
+    r.key_pressed(106, 0xff53, true);
+    assert_eq!(r.next_repeat_in(ms(500)), Some(ms(300)));
+    r.clear();
+    assert_eq!(r.next_repeat_in(ms(600)), None);
+}
+
+#[test]
+fn key_repeat_disabled_when_rate_is_zero_or_key_non_repeating() {
+    let ms = Duration::from_millis;
+    let mut r = RepeatTracker::default();
+    r.set_info(0, 300);
+    r.key_pressed(106, 0xff53, true);
+    assert_eq!(r.next_repeat_in(ms(0)), None);
+    assert_eq!(r.tick(ms(1000)), None);
+
+    r.set_info(25, 300);
+    r.key_pressed(42, 0xffe1, false);
+    assert_eq!(r.next_repeat_in(ms(0)), None);
+}
+
+#[test]
+fn key_repeat_resyncs_after_stall_without_burst() {
+    let ms = Duration::from_millis;
+    let mut r = RepeatTracker::default();
+    r.set_info(20, 400); // 50 ms interval
+    r.key_pressed(106, 0xff53, true);
+    assert_eq!(r.next_repeat_in(ms(0)), Some(ms(400)));
+    // Stall past several intervals: emits once and schedules one full interval ahead.
+    assert_eq!(r.tick(ms(2000)), Some(0xff53));
+    assert_eq!(r.next_repeat_in(ms(2000)), Some(ms(50)));
+    assert_eq!(r.tick(ms(2000)), None);
 }

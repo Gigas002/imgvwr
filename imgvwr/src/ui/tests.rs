@@ -382,3 +382,47 @@ fn eventfd_decoder_wakes_poll_fds_on_completion() {
     assert_eq!(loaded.request_id, id);
     assert!(loaded.outcome.is_ok());
 }
+
+#[test]
+fn holding_rotation_key_repeats_through_event_loop_until_released() {
+    let clock = ManualClock::new();
+    let ms = Duration::from_millis;
+    let mut s = screen(ImageHolder::Static(bitmap(4)));
+    // Initial frame -> hold `]` (90°) -> wait delay 400 ms (180°) -> wait 50 ms (270°) -> release.
+    let (window, frames, _) = play(
+        &mut s,
+        vec![
+            Step::Input(vec![]),
+            Step::HoldKey("bracketright"),
+            Step::Wait,
+            Step::Wait,
+            Step::ReleaseKey,
+        ],
+        &clock,
+    );
+    let rotations: Vec<u16> = frames.iter().map(|f| f.view.rotation).collect();
+    assert_eq!(rotations, [0, 90, 180, 270]);
+    assert_eq!(
+        window.timeouts,
+        [
+            Some(Duration::ZERO),
+            None,
+            Some(ms(400)),
+            Some(ms(50)),
+            Some(ms(50)),
+            None,
+        ]
+    );
+}
+
+#[test]
+fn repeated_delete_and_quit_keys_are_ignored() {
+    let clock = ManualClock::new();
+    let mut s = screen(ImageHolder::Static(bitmap(4)));
+    let (_, _, files) = play(
+        &mut s,
+        vec![Step::Input(vec![key_repeat("Delete"), key_repeat("q")])],
+        &clock,
+    );
+    assert!(files.removed.borrow().is_empty());
+}

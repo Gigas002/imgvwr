@@ -172,6 +172,10 @@ pub trait Window {
     fn close(&mut self);
     /// Sets the title.
     fn set_title(&mut self, title: &str);
+    /// Time until the next keyboard auto-repeat fires at `now`, if a key is held.
+    fn next_repeat_in(&mut self, now: Duration) -> Option<Duration>;
+    /// Emit a repeated key event if one is due at `now`.
+    fn tick_repeat(&mut self, now: Duration) -> Option<InputEvent>;
     /// Renders a `width × height` premultiplied ARGB8888 frame directly into a
     /// free shared-memory buffer via `draw` and commits it. (The dmabuf build
     /// presents on its swapchain instead.)
@@ -235,6 +239,14 @@ impl Window for WaylandContext {
         WaylandContext::set_title(self, title);
     }
 
+    fn next_repeat_in(&mut self, now: Duration) -> Option<Duration> {
+        WaylandContext::next_repeat_in(self, now)
+    }
+
+    fn tick_repeat(&mut self, now: Duration) -> Option<InputEvent> {
+        WaylandContext::tick_repeat(self, now)
+    }
+
     fn present_with(
         &mut self,
         width: u32,
@@ -290,7 +302,11 @@ pub fn run(screen: &mut ViewerScreen, ports: Ports<'_>) -> io::Result<()> {
                 None
             }
         } else {
-            screen.next_frame_in(clock.now())
+            let now = clock.now();
+            match (screen.next_frame_in(now), window.next_repeat_in(now)) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            }
         };
         let extra_fds: Vec<BorrowedFd<'_>> = decoder
             .as_deref()
@@ -299,7 +315,10 @@ pub fn run(screen: &mut ViewerScreen, ports: Ports<'_>) -> io::Result<()> {
             .collect();
         window.wait(timeout, &extra_fds)?;
 
-        let events = window.take_events();
+        let mut events = window.take_events();
+        if let Some(ev) = window.tick_repeat(clock.now()) {
+            events.push(ev);
+        }
         let mut dirty = window.take_redraw() || redraw_pending;
         let mut any_navigated = false;
 

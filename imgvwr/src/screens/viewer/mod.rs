@@ -178,9 +178,9 @@ impl ViewerScreen {
         files: &dyn Files,
     ) -> EventOutcome {
         let cmd = match event {
-            InputEvent::Key(sym) => Command::Key {
+            InputEvent::Key { sym, repeat } => Command::Key {
                 key: Key(sym),
-                repeat: false,
+                repeat,
             },
             InputEvent::Scroll { delta, cursor } => Command::Zoom { delta, cursor },
             InputEvent::PointerMotion { dx, dy } => Command::Pan { dx, dy },
@@ -200,8 +200,8 @@ impl ViewerScreen {
         files: &dyn Files,
         decoder: &mut dyn AsyncDecoder,
     ) -> EventOutcome {
-        if let InputEvent::Key(sym) = event {
-            let Some(action) = self.session.classify_key(Key(sym), false) else {
+        if let InputEvent::Key { sym, repeat } = event {
+            let Some(action) = self.session.classify_key(Key(sym), repeat) else {
                 return EventOutcome::default();
             };
             match action {

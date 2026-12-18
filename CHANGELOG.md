@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 - runtime renderer selection via `window.renderer` / `--renderer` (`auto`, `sw`, `vello-cpu`, `vulkan`, `egl`; default `auto`)
 - off-thread image decoding woken via `eventfd` and configurable bounded neighbor prefetch (`viewer.prefetch` / `--prefetch`, default `true`)
 - HiDPI fractional and integer scaling (`wp_fractional_scale_v1` + `wp_viewporter`, falling back to `wl_surface.preferred_buffer_scale`) rendering at native physical pixels with scaled pointer coordinates
+- Wayland key repeat (`wl_keyboard.repeat_info` + `xkb_keymap_key_repeats`) for navigation and rotation keys, while preventing `Delete` and `Quit` from firing on repeat
 
 #### Changed
 
