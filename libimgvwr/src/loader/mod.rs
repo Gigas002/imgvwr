@@ -7,13 +7,6 @@
 mod tests;
 
 use std::path::Path;
-#[cfg(any(
-    feature = "gif",
-    feature = "avif-anim",
-    feature = "jxl-anim",
-    feature = "webp-anim",
-    feature = "apng"
-))]
 use std::time::Duration;
 
 use image::metadata::Orientation;
@@ -76,6 +69,86 @@ impl Bitmap {
             height: rgba.height(),
             pixels: rgba.into_raw(),
         }
+    }
+}
+
+/// Either a decoded still image or a multi-frame animation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Media {
+    /// A single still image.
+    Static(Bitmap),
+    /// An animation with at least two frames and their display durations.
+    Animated(Vec<(Bitmap, Duration)>),
+}
+
+/// Load a still image or animation from `path`, dispatching to the enabled
+/// animated decoders when the file extension matches and falling back to
+/// [`load`] for stills.
+///
+/// # Errors
+///
+/// Returns [`LoadError`] if the file cannot be read, decoded, or is in an
+/// unsupported format.
+pub fn load_media(path: &Path) -> Result<Media, LoadError> {
+    let _ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+
+    #[cfg(feature = "gif")]
+    if _ext.as_deref() == Some("gif") {
+        return Ok(anim_to_media(load_gif_frames(path)?));
+    }
+
+    #[cfg(feature = "jxl-anim")]
+    if _ext.as_deref() == Some("jxl")
+        && let Ok(anim) = load_jxl_anim_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    #[cfg(feature = "avif-anim")]
+    if _ext.as_deref() == Some("avif")
+        && let Ok(anim) = load_avif_anim_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    #[cfg(feature = "webp-anim")]
+    if _ext.as_deref() == Some("webp")
+        && let Ok(anim) = load_webp_anim_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    #[cfg(feature = "apng")]
+    if _ext.as_deref() == Some("png")
+        && let Ok(anim) = load_apng_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    load(path).map(Media::Static)
+}
+
+#[cfg(any(
+    feature = "gif",
+    feature = "avif-anim",
+    feature = "jxl-anim",
+    feature = "webp-anim",
+    feature = "apng"
+))]
+fn anim_to_media(anim: AnimFrames) -> Media {
+    if anim.frames.len() > 1 {
+        Media::Animated(anim.frames)
+    } else if let Some((img, _)) = anim.frames.into_iter().next() {
+        Media::Static(img)
+    } else {
+        Media::Static(Bitmap {
+            width: 1,
+            height: 1,
+            pixels: vec![0; 4],
+        })
     }
 }
 

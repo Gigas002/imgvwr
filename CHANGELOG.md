@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 #### Added
 
 - automatic EXIF orientation handling when decoding still and animated images
+- `libimgvwr::loader::load_media` and `libimgvwr::session::Session` owning media format dispatch, broken-file skipping, animation playback, deletion, and key-repeat-safe action handling headlessly
 
 #### Changed
 

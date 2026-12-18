@@ -5,7 +5,6 @@ use imgvwr_wayland::InputEvent;
 use libimgvwr::clock::ManualClock;
 use libimgvwr::loader::Bitmap;
 use libimgvwr::navigator::Navigator;
-use libimgvwr::viewport::ViewportState;
 
 use super::*;
 use crate::screens::viewer::ImageHolder;
@@ -20,16 +19,14 @@ fn bitmap(width: u32) -> Bitmap {
 }
 
 fn screen(image: ImageHolder) -> ViewerScreen {
-    ViewerScreen {
-        options: options(),
-        navigator: Navigator {
+    ViewerScreen::from_loaded(
+        options(),
+        Navigator {
             paths: vec![PathBuf::from("/pics/cat.png")],
             current: 0,
         },
         image,
-        viewport: ViewportState::default(),
-        fitted: true,
-    }
+    )
 }
 
 /// Runs `screen` on a fake window playing `steps`; the window, the frames drawn.

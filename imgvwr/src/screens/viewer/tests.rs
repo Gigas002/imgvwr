@@ -1,5 +1,8 @@
 use std::path::PathBuf;
 
+use libimgvwr::loader::Bitmap;
+use libimgvwr::session::fit_scale;
+
 use super::*;
 use crate::testing::*;
 
@@ -35,16 +38,14 @@ fn fit_is_clamped_to_the_scale_limits() {
 }
 
 fn still(w: u32, h: u32) -> ViewerScreen {
-    ViewerScreen {
-        options: options(),
-        navigator: Navigator {
+    ViewerScreen::from_loaded(
+        options(),
+        Navigator {
             paths: vec![PathBuf::from("/pics/a.png")],
             current: 0,
         },
-        image: ImageHolder::Static(image(w, h)),
-        viewport: ViewportState::default(),
-        fitted: true,
-    }
+        ImageHolder::Static(image(w, h)),
+    )
 }
 
 const WINDOW: (u32, u32) = (800, 600);
@@ -58,12 +59,12 @@ fn zoom_and_pan_leave_the_fit_but_rotation_keeps_it() {
             .event(key("bracketleft"), WINDOW, Duration::ZERO, &files)
             .unfit
     );
-    assert!(screen.fitted);
+    assert!(screen.session.fitted);
     let drag = InputEvent::PointerMotion { dx: 3.0, dy: 4.0 };
     let outcome = screen.event(drag, WINDOW, Duration::ZERO, &files);
     assert!(outcome.unfit && outcome.dirty);
-    assert!(!screen.fitted);
-    assert_eq!(screen.viewport.offset, (3.0, 4.0));
+    assert!(!screen.session.fitted);
+    assert_eq!(screen.session.viewport.offset, (3.0, 4.0));
 }
 
 #[test]
@@ -71,7 +72,7 @@ fn fit_follows_the_window_until_the_user_zooms() {
     let files = FakeFiles::default();
     let mut screen = still(400, 200);
     screen.fit((800, 800));
-    assert_eq!(screen.viewport.scale, 2.0);
+    assert_eq!(screen.session.viewport.scale, 2.0);
     let wheel = InputEvent::Scroll {
         delta: 1.0,
         cursor: (400.0, 400.0),
@@ -81,10 +82,10 @@ fn fit_follows_the_window_until_the_user_zooms() {
             .event(wheel, (800, 800), Duration::ZERO, &files)
             .unfit
     );
-    let zoomed = screen.viewport.scale;
+    let zoomed = screen.session.viewport.scale;
     assert!(zoomed > 2.0);
     screen.fit((200, 800));
-    assert_eq!(screen.viewport.scale, zoomed);
+    assert_eq!(screen.session.viewport.scale, zoomed);
 }
 
 #[test]
@@ -96,10 +97,10 @@ fn rotation_keys_turn_the_image() {
             .event(key("bracketright"), WINDOW, Duration::ZERO, &files)
             .dirty
     );
-    assert_eq!(screen.viewport.rotation, 90);
+    assert_eq!(screen.session.viewport.rotation, 90);
     screen.event(key("bracketleft"), WINDOW, Duration::ZERO, &files);
     screen.event(key("bracketleft"), WINDOW, Duration::ZERO, &files);
-    assert_eq!(screen.viewport.rotation, 270);
+    assert_eq!(screen.session.viewport.rotation, 270);
 }
 
 #[test]
@@ -134,7 +135,7 @@ fn a_refused_delete_keeps_the_image() {
     let outcome = screen.event(key("Delete"), WINDOW, Duration::ZERO, &files);
     assert_eq!(outcome, EventOutcome::default());
     assert_eq!(*files.removed.borrow(), [PathBuf::from("/pics/a.png")]);
-    assert_eq!(screen.navigator.paths.len(), 1);
+    assert_eq!(screen.session.navigator.paths.len(), 1);
 }
 
 fn animation(delays_ms: &[u64]) -> ViewerScreen {
@@ -144,14 +145,18 @@ fn animation(delays_ms: &[u64]) -> ViewerScreen {
         .map(|(i, &ms)| (image(i as u32 + 1, 1), Duration::from_millis(ms)))
         .collect::<Vec<_>>();
     let next_at = frames[0].1;
-    ViewerScreen {
-        image: ImageHolder::Animated {
+    ViewerScreen::from_loaded(
+        options(),
+        Navigator {
+            paths: vec![PathBuf::from("/pics/a.png")],
+            current: 0,
+        },
+        ImageHolder::Animated {
             frames,
             current: 0,
             next_at,
         },
-        ..still(1, 1)
-    }
+    )
 }
 
 #[test]
@@ -161,12 +166,12 @@ fn an_animation_steps_when_its_frame_is_due() {
     assert_eq!(screen.next_frame_in(ms(30)), Some(ms(70)));
     assert!(!screen.tick(ms(99)));
     assert!(screen.tick(ms(100)));
-    assert_eq!(screen.image.current().width, 2);
+    assert_eq!(screen.session.current_bitmap().width, 2);
     // Frame 1 shows 50 ms from when it was due, not from when it was drawn.
     assert_eq!(screen.next_frame_in(ms(110)), Some(ms(40)));
     assert!(screen.tick(ms(150)));
     assert!(screen.tick(ms(220)));
-    assert_eq!(screen.image.current().width, 1);
+    assert_eq!(screen.session.current_bitmap().width, 1);
 }
 
 #[test]
@@ -175,7 +180,7 @@ fn an_animation_resyncs_after_a_stall() {
     let mut screen = animation(&[100, 50]);
     assert!(screen.tick(ms(1000)));
     // One frame, not ten; the next is due a full delay after the stall.
-    assert_eq!(screen.image.current().width, 2);
+    assert_eq!(screen.session.current_bitmap().width, 2);
     assert_eq!(screen.next_frame_in(ms(1000)), Some(ms(50)));
 }
 
@@ -218,9 +223,9 @@ mod navigation {
             &files,
         );
         assert!(press(&mut screen, "Right", &files).navigated);
-        assert!(screen.fitted);
-        assert_eq!(screen.viewport.rotation, 0);
-        assert_eq!(screen.viewport.offset, (0.0, 0.0));
+        assert!(screen.session.fitted);
+        assert_eq!(screen.session.viewport.rotation, 0);
+        assert_eq!(screen.session.viewport.offset, (0.0, 0.0));
     }
 
     #[test]
@@ -244,7 +249,7 @@ mod navigation {
         // The next loadable image after c.png wraps around to a.png.
         assert!(outcome.navigated);
         assert_eq!(name(&screen), "a.png");
-        assert_eq!(screen.navigator.paths.len(), 2);
+        assert_eq!(screen.session.navigator.paths.len(), 2);
     }
 
     #[test]

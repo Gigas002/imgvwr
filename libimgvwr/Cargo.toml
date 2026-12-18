@@ -14,16 +14,15 @@ jpeg = ["image/jpeg"]
 webp = ["image/webp"]
 avif = ["dep:zenavif"]
 jxl = ["dep:jxl"]
-jxl-anim = ["jxl", "dep:tracing"]
-gif = ["image/gif", "dep:tracing"]
-avif-anim = ["dep:zenavif", "dep:tracing"]
-webp-anim = ["webp", "dep:tracing"]
-apng = ["png", "dep:tracing"]
+jxl-anim = ["jxl"]
+gif = ["image/gif"]
+avif-anim = ["dep:zenavif"]
+webp-anim = ["webp"]
+apng = ["png"]
 
 [dependencies]
 image = { version = "0.25", default-features = false }
-# Logs from the animation loaders.
-tracing = { version = "0.1", optional = true }
+tracing = "0.1"
 jxl = { version = "0.8", optional = true, default-features = false }
 zenavif = { version = "0.2", optional = true, default-features = false }
 

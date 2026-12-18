@@ -71,8 +71,8 @@ pub fn open(dir: &Path, first: &str) -> ViewerScreen {
 #[cfg(feature = "png")]
 pub fn name(screen: &ViewerScreen) -> String {
     screen
-        .navigator
-        .current()
+        .session
+        .current_path()
         .file_name()
         .expect("a file name")
         .to_string_lossy()

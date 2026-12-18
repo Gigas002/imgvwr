@@ -24,8 +24,8 @@ pub struct FrameVm<'a> {
 
 /// The frame `screen` shows in a window of `size`.
 pub fn build(screen: &ViewerScreen, size: (u32, u32)) -> FrameVm<'_> {
-    let bitmap = screen.image.current();
-    let viewport = &screen.viewport;
+    let bitmap = screen.session.current_bitmap();
+    let viewport = &screen.session.viewport;
     FrameVm {
         image: Image {
             width: bitmap.width,

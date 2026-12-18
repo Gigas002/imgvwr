@@ -178,8 +178,8 @@ pub fn run(screen: &mut ViewerScreen, ports: Ports<'_>) -> io::Result<()> {
             view::draw(&view_model::build(screen, size), renderer, window)?;
             debug!(
                 ms = (clock.now() - frame_start).as_secs_f64() * 1000.0,
-                scale = screen.viewport.scale,
-                offset = ?screen.viewport.offset,
+                scale = screen.session.viewport.scale,
+                offset = ?screen.session.viewport.offset,
                 "frame"
             );
         }
