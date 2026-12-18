@@ -180,7 +180,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
       (non-blocking `imgvwr-wayland` exposing `AsFd` / `prepare_read` / `dispatch_pending`).
 - [x] 4.2 Background decode worker + bounded neighbor prefetch (`viewer.prefetch` /
       `--prefetch`, default `true`), waking the frontend poller via `eventfd`.
-- [ ] 4.3 Fractional + integer HiDPI (`wp_fractional_scale_v1`, `wp_viewporter`,
+- [x] 4.3 Fractional + integer HiDPI (`wp_fractional_scale_v1`, `wp_viewporter`,
       `preferred_buffer_scale`), physical-pixel rendering and pointer scaling.
 - [ ] 4.4 Key repeat (`wl_keyboard.repeat_info` + `xkb_keymap_key_repeats`), repeating
       navigation and rotation only, never Delete or Quit.
@@ -205,5 +205,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - 3.4: benchmarked `vello 0.12` vs `vello_gpu 0.5` (-16.5% to -17.0% on 24 MP, -106 to -391 MB RSS) and `sw` vs `vello_cpu 0.5` (-40.2% to -86.7% wall time, -78 MB RSS zoomed-out after lazy level-0 cache fix); migrated `imgvwr-render-gpu` to `vello_gpu 0.5` (direct swapchain rendering without `TextureBlitter`, GLES 3.0 compatible), added `cpu-vello` to `imgvwr` default features, and added runtime `window.renderer` / `--renderer` (`auto | sw | vello-cpu | vulkan | egl`). All gates, `cargo deny check`, and `stress.sh 20` pass.
 - 4.1: moved `rustix::event::poll` out of `imgvwr-wayland` into frontend `imgvwr::ui`; `WaylandContext` now exposes non-blocking `AsFd`, `flush`, `prepare_read` (`ReadGuard`), and `dispatch_pending` (dropping `event`/`time` features from `imgvwr-wayland`), while `imgvwr::ui` owns multi-fd polling (`poll_fds` / `poll_wayland`). All gates and `stress.sh 20` pass.
 - 4.2: added `libimgvwr::async_loader::AsyncLoader` (background worker thread, stale-request cancellation, 256 MiB bounded neighbor cache), wired `EventFdDecoder` into `imgvwr::ui` (`poll_wayland` wakes immediately via `eventfd`), added `viewer.prefetch` / `--prefetch` (default `true`), and preserved the Delete-displayed-image invariant across async navigation. All gates and `stress.sh 20` pass.
+- 4.3: added HiDPI scaling in `imgvwr-wayland` via `wp_fractional_scale_v1` + `wp_viewporter` (with `wl_surface.preferred_buffer_scale` + `set_buffer_scale` integer fallback), rendering buffers/swapchain at native physical pixels and scaling pointer coordinates/deltas so `scale = 1.0` equals 1 image pixel per physical display pixel. All gates and `stress.sh 20` pass.
 
 

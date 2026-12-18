@@ -34,7 +34,13 @@ use wayland_client::{
         wl_shm, wl_shm_pool, wl_surface,
     },
 };
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::{
+    wp::{
+        fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
+        viewporter::client::{wp_viewport, wp_viewporter},
+    },
+    xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+};
 
 #[cfg(feature = "decorations")]
 use wayland_protocols::xdg::decoration::zv1::client::{
@@ -103,6 +109,71 @@ impl ScrollFrame {
     }
 }
 
+/// Logical size and HiDPI scale tracking (`wp_fractional_scale_v1` +
+/// `wp_viewporter`, falling back to integer `wl_surface.preferred_buffer_scale`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ScaleState {
+    /// Window size in compositor logical surface units.
+    pub logical_size: (u32, u32),
+    /// Preferred fractional scale in 1/120ths (`120` = 1.0×, `150` = 1.25×, `240` = 2.0×).
+    pub fractional_scale_120: Option<u32>,
+    /// Fallback integer scale factor from `wl_surface.preferred_buffer_scale`.
+    pub integer_scale: u32,
+    /// Whether `wp_viewport` is attached to the surface (required to apply fractional scales).
+    pub has_viewport: bool,
+}
+
+impl ScaleState {
+    pub(crate) fn new(initial_logical: (u32, u32)) -> Self {
+        Self {
+            logical_size: (initial_logical.0.max(1), initial_logical.1.max(1)),
+            fractional_scale_120: None,
+            integer_scale: 1,
+            has_viewport: false,
+        }
+    }
+
+    /// Effective scale in 1/120ths of a logical pixel.
+    pub(crate) fn effective_scale_120(&self) -> u32 {
+        if self.has_viewport
+            && let Some(scale) = self.fractional_scale_120
+            && scale > 0
+        {
+            return scale;
+        }
+        self.integer_scale.max(1).saturating_mul(120)
+    }
+
+    /// Effective scale factor as `f64` (`physical_px / logical_px`).
+    pub(crate) fn scale_factor(&self) -> f64 {
+        f64::from(self.effective_scale_120()) / 120.0
+    }
+
+    /// Native physical pixel buffer dimensions corresponding to `logical_size`.
+    pub(crate) fn physical_size(&self) -> (u32, u32) {
+        let (lw, lh) = self.logical_size;
+        if self.has_viewport
+            && let Some(scale) = self.fractional_scale_120
+            && scale > 0
+        {
+            let pw = ((u64::from(lw) * u64::from(scale) + 60) / 120).max(1) as u32;
+            let ph = ((u64::from(lh) * u64::from(scale) + 60) / 120).max(1) as u32;
+            return (pw, ph);
+        }
+        let factor = self.integer_scale.max(1);
+        (
+            lw.saturating_mul(factor).max(1),
+            lh.saturating_mul(factor).max(1),
+        )
+    }
+
+    /// Convert logical surface coordinates (or deltas) to physical buffer pixels.
+    pub(crate) fn logical_to_physical(&self, x: f64, y: f64) -> (f32, f32) {
+        let f = self.scale_factor();
+        ((x * f) as f32, (y * f) as f32)
+    }
+}
+
 // ── WaylandState ────────────────────────────────────────────────────────────
 
 /// Wayland protocol objects and collected event state.
@@ -117,6 +188,8 @@ pub struct WaylandState {
     wl_shm: Option<wl_shm::WlShm>,
     xdg_wm_base: Option<xdg_wm_base::XdgWmBase>,
     seat: Option<wl_seat::WlSeat>,
+    viewporter: Option<wp_viewporter::WpViewporter>,
+    fractional_scale_manager: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
 
     #[cfg(feature = "decorations")]
     decoration_manager: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
@@ -125,8 +198,11 @@ pub struct WaylandState {
 
     // Surface objects created after the first roundtrip
     surface: Option<wl_surface::WlSurface>,
+    viewport: Option<wp_viewport::WpViewport>,
+    fractional_scale: Option<wp_fractional_scale_v1::WpFractionalScaleV1>,
     xdg_surface: Option<xdg_surface::XdgSurface>,
     xdg_toplevel: Option<xdg_toplevel::XdgToplevel>,
+    scale: ScaleState,
 
     // Input objects and state
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -145,7 +221,7 @@ pub struct WaylandState {
     pub closed: bool,
     /// Set to `true` when a redraw is needed (configure, input, etc.).
     pub needs_redraw: bool,
-    /// Current window size in pixels as reported by the compositor.
+    /// Current window size in physical pixels (accounting for HiDPI scaling).
     pub window_size: (u32, u32),
     /// Events accumulated since the last drain by the event loop.
     pub pending_events: Vec<InputEvent>,
@@ -153,19 +229,25 @@ pub struct WaylandState {
 
 impl WaylandState {
     fn new(qh: QueueHandle<WaylandState>, initial_size: (u32, u32)) -> Self {
+        let scale = ScaleState::new(initial_size);
         WaylandState {
             qh,
             compositor: None,
             wl_shm: None,
             xdg_wm_base: None,
             seat: None,
+            viewporter: None,
+            fractional_scale_manager: None,
             #[cfg(feature = "decorations")]
             decoration_manager: None,
             #[cfg(feature = "decorations")]
             toplevel_decoration: None,
             surface: None,
+            viewport: None,
+            fractional_scale: None,
             xdg_surface: None,
             xdg_toplevel: None,
+            scale,
             keyboard: None,
             keyboard_state: None,
             pointer: None,
@@ -176,8 +258,35 @@ impl WaylandState {
             frame_pending: false,
             closed: false,
             needs_redraw: false,
-            window_size: initial_size,
+            window_size: scale.physical_size(),
             pending_events: Vec::new(),
+        }
+    }
+
+    /// Recompute `window_size` from `scale` and apply either
+    /// `wp_viewport.set_destination` (when fractional scaling via viewporter is
+    /// active) or `wl_surface.set_buffer_scale` (integer fallback).
+    fn sync_scale(&mut self) {
+        let phys = self.scale.physical_size();
+        if phys != self.window_size {
+            debug!(
+                logical_w = self.scale.logical_size.0,
+                logical_h = self.scale.logical_size.1,
+                physical_w = phys.0,
+                physical_h = phys.1,
+                scale_120 = self.scale.effective_scale_120(),
+                "window physical size updated"
+            );
+            self.window_size = phys;
+            self.needs_redraw = true;
+        }
+        if let Some(viewport) = &self.viewport {
+            let (lw, lh) = self.scale.logical_size;
+            viewport.set_destination(lw as i32, lh as i32);
+        } else if let Some(surface) = &self.surface
+            && surface.version() >= 3
+        {
+            surface.set_buffer_scale(self.scale.integer_scale.max(1) as i32);
         }
     }
 
@@ -186,7 +295,9 @@ impl WaylandState {
     fn finish_scroll(&mut self) {
         let scroll = std::mem::take(&mut self.scroll);
         if let Some(notches) = scroll.notches() {
-            let cursor = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+            let cursor = self
+                .scale
+                .logical_to_physical(self.pointer_pos.0, self.pointer_pos.1);
             self.pending_events.push(InputEvent::Scroll {
                 delta: -notches,
                 cursor,
@@ -281,6 +392,16 @@ impl WaylandContext {
         }
 
         let surface = state.compositor.as_ref().unwrap().create_surface(&qh, ());
+
+        // Attach wp_viewport + wp_fractional_scale_v1 when both globals are
+        // advertised so fractional HiDPI renders at native physical pixels.
+        if let (Some(vp_mgr), Some(fs_mgr)) = (&state.viewporter, &state.fractional_scale_manager) {
+            state.viewport = Some(vp_mgr.get_viewport(&surface, &qh, ()));
+            state.fractional_scale = Some(fs_mgr.get_fractional_scale(&surface, &qh, ()));
+            state.scale.has_viewport = true;
+            debug!("enabled wp_fractional_scale_v1 + wp_viewporter");
+        }
+
         let xdg_surf = state
             .xdg_wm_base
             .as_ref()
@@ -358,6 +479,7 @@ impl WaylandContext {
         let shm = self.shm.as_mut().expect("buffers were just created");
         draw(&mut shm.pool.as_mut_slice()[slot * frame_len..][..frame_len]);
 
+        self.state.sync_scale();
         let surface = self
             .state
             .surface()
@@ -442,12 +564,13 @@ impl WaylandContext {
     }
 
     /// Dispatch all already-buffered Wayland events into [`Self::state`]
-    /// without blocking on the socket.
+    /// without blocking on the socket, and flush any protocol responses
+    /// generated during dispatch (`pong`, `ack_configure`, viewport scale).
     pub fn dispatch_pending(&mut self) -> io::Result<()> {
         self.event_queue
             .dispatch_pending(&mut self.state)
-            .map(|_| ())
-            .map_err(io::Error::other)
+            .map_err(io::Error::other)?;
+        self.flush()
     }
 
     /// Raw `wl_display *` pointer for wgpu surface creation.
@@ -552,6 +675,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WaylandState {
             "wl_seat" => {
                 state.seat = Some(registry.bind(name, version.min(9), qh, ()));
             }
+            "wp_viewporter" => {
+                state.viewporter = Some(registry.bind(name, version.min(1), qh, ()));
+            }
+            "wp_fractional_scale_manager_v1" => {
+                state.fractional_scale_manager = Some(registry.bind(name, version.min(1), qh, ()));
+            }
             #[cfg(feature = "decorations")]
             "zxdg_decoration_manager_v1" => {
                 info!("compositor supports server-side decorations");
@@ -588,13 +717,77 @@ impl Dispatch<wl_shm::WlShm, ()> for WaylandState {
 
 impl Dispatch<wl_surface::WlSurface, ()> for WaylandState {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &wl_surface::WlSurface,
-        _: wl_surface::Event,
+        event: wl_surface::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let wl_surface::Event::PreferredBufferScale { factor } = event
+            && factor > 0
+        {
+            let factor = factor as u32;
+            if state.scale.integer_scale != factor {
+                state.scale.integer_scale = factor;
+                state.sync_scale();
+            }
+        }
+    }
+}
+
+impl Dispatch<wp_viewporter::WpViewporter, ()> for WaylandState {
+    fn event(
+        _: &mut Self,
+        _: &wp_viewporter::WpViewporter,
+        _: wp_viewporter::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<wp_viewport::WpViewport, ()> for WaylandState {
+    fn event(
+        _: &mut Self,
+        _: &wp_viewport::WpViewport,
+        _: wp_viewport::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, ()> for WaylandState {
+    fn event(
+        _: &mut Self,
+        _: &wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        _: wp_fractional_scale_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for WaylandState {
+    fn event(
+        state: &mut Self,
+        _: &wp_fractional_scale_v1::WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
+            && scale > 0
+            && state.scale.fractional_scale_120 != Some(scale)
+        {
+            state.scale.fractional_scale_120 = Some(scale);
+            state.sync_scale();
+        }
     }
 }
 
@@ -717,8 +910,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandState {
                 ..
             } => {
                 if state.pointer_pressed {
-                    let dx = (surface_x - state.pointer_pos.0) as f32;
-                    let dy = (surface_y - state.pointer_pos.1) as f32;
+                    let (dx, dy) = state.scale.logical_to_physical(
+                        surface_x - state.pointer_pos.0,
+                        surface_y - state.pointer_pos.1,
+                    );
                     state
                         .pending_events
                         .push(InputEvent::PointerMotion { dx, dy });
@@ -778,21 +973,18 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for WaylandState {
     ) {
         match event {
             xdg_toplevel::Event::Configure { width, height, .. } => {
-                let w = if width == 0 {
-                    state.window_size.0 as i32
+                let lw = if width > 0 {
+                    width as u32
                 } else {
-                    width
+                    state.scale.logical_size.0
                 };
-                let h = if height == 0 {
-                    state.window_size.1 as i32
+                let lh = if height > 0 {
+                    height as u32
                 } else {
-                    height
+                    state.scale.logical_size.1
                 };
-                let new_size = (w as u32, h as u32);
-                if new_size != state.window_size {
-                    debug!(width = new_size.0, height = new_size.1, "window resized");
-                    state.window_size = new_size;
-                }
+                state.scale.logical_size = (lw.max(1), lh.max(1));
+                state.sync_scale();
                 state.needs_redraw = true;
             }
             xdg_toplevel::Event::Close => {

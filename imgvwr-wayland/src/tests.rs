@@ -1,4 +1,4 @@
-use super::ScrollFrame;
+use super::{ScaleState, ScrollFrame};
 
 #[test]
 fn a_wheel_notch_is_one_step() {
@@ -46,4 +46,43 @@ fn touchpads_use_fifteen_units_per_notch() {
 #[test]
 fn frames_without_vertical_scroll_produce_nothing() {
     assert_eq!(ScrollFrame::default().notches(), None);
+}
+
+#[test]
+fn fractional_scale_computes_physical_size_with_half_up_rounding() {
+    let mut s = ScaleState::new((800, 600));
+    s.has_viewport = true;
+    s.fractional_scale_120 = Some(150); // 1.25x
+    assert_eq!(s.effective_scale_120(), 150);
+    assert_eq!(s.physical_size(), (1000, 750));
+
+    // Odd logical dimensions round half-up: (801 * 150 + 60) / 120 = 1001.
+    s.logical_size = (801, 601);
+    assert_eq!(s.physical_size(), (1001, 751));
+
+    // 1.5x (180/120): (801 * 180 + 60) / 120 = 1202.
+    s.fractional_scale_120 = Some(180);
+    assert_eq!(s.physical_size(), (1202, 902));
+}
+
+#[test]
+fn integer_scale_fallback_used_without_viewport_or_fractional_scale() {
+    let mut s = ScaleState::new((800, 600));
+    s.integer_scale = 2;
+    assert_eq!(s.effective_scale_120(), 240);
+    assert_eq!(s.physical_size(), (1600, 1200));
+
+    // Even if a fractional scale were recorded, without wp_viewport we fall back to integer scale.
+    s.fractional_scale_120 = Some(150);
+    assert_eq!(s.effective_scale_120(), 240);
+    assert_eq!(s.physical_size(), (1600, 1200));
+}
+
+#[test]
+fn pointer_coordinates_and_deltas_scale_to_physical_pixels() {
+    let mut s = ScaleState::new((800, 600));
+    s.has_viewport = true;
+    s.fractional_scale_120 = Some(180); // 1.5x
+    assert_eq!(s.logical_to_physical(100.0, 200.0), (150.0, 300.0));
+    assert_eq!(s.logical_to_physical(-4.0, 6.0), (-6.0, 9.0));
 }
