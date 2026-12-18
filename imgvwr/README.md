@@ -4,7 +4,8 @@ The imgvwr binary: the command line, the config file and the settings resolved f
 logging, shell completions, and the viewer: its screen, its loop and the window it runs in. Decoding, navigating and
 the viewport's maths are `libimgvwr`'s.
 
-May depend on: `libimgvwr`, `imgvwr-wayland`, `imgvwr-gui-ui`; restricted libraries:
+May depend on: `libimgvwr`, `imgvwr-wayland`, `imgvwr-render`, `imgvwr-render-sw`,
+`imgvwr-render-vello-cpu`, `imgvwr-render-gpu`; restricted libraries:
 `clap`, `toml`, `tracing-subscriber` ([docs/CRATES.md](../docs/CRATES.md)).
 
 | Module | What |

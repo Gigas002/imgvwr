@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### libimgvwr
+
+#### Added
+
+- automatic EXIF orientation handling when decoding still and animated images
+- `libimgvwr::loader::load_media` and `libimgvwr::session::Session` owning media format dispatch, broken-file skipping, animation playback, deletion, and key-repeat-safe action handling headlessly
+- `libimgvwr::async_loader::AsyncLoader` background decode worker with stale-request cancellation and bounded neighbor prefetch cache
+
+#### Changed
+
+- replaced `dav1d` and `mp4parse` with pure-Rust `zenavif` 0.2 for both static (`avif`) and animated (`avif-anim`) AVIF decoding, dropping the system `libdav1d` dependency
+- directory image lists are now sorted naturally (case-insensitive ASCII, numeric runs compared numerically without overflow, deterministic byte-order tiebreaker)
+
+### imgvwr
+
+#### Added
+
+- configurable `window.background` / `--background` color (`#RRGGBB`, `#RRGGBBAA`, or `transparent`; default `#000000`) unified across software, `vello_cpu`, GPU SHM readback, and Vulkan `dmabuf` swapchain paths
+- runtime renderer selection via `window.renderer` / `--renderer` (`auto`, `sw`, `vello-cpu`, `vulkan`, `egl`; default `auto`)
+- off-thread image decoding woken via `eventfd` and configurable bounded neighbor prefetch (`viewer.prefetch` / `--prefetch`, default `true`)
+- HiDPI fractional and integer scaling (`wp_fractional_scale_v1` + `wp_viewporter`, falling back to `wl_surface.preferred_buffer_scale`) rendering at native physical pixels with scaled pointer coordinates
+- Wayland key repeat (`wl_keyboard.repeat_info` + `xkb_keymap_key_repeats`) for navigation and rotation keys, while preventing `Delete` and `Quit` from firing on repeat
+- Wayland cursor shape support via `wp_cursor_shape_v1` (`Default` normally, `Grabbing` while panning)
+
+#### Changed
+
+- split `imgvwr-gui-ui` into dedicated renderer crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`)
+- renamed Cargo feature `gpu-gles` to `gpu-egl` and strictly separated `wgpu/vulkan` and `wgpu/gles` backends into `vulkan/` and `egl/` modules; added `cpu-vello` (`vello_cpu 0.5`, enabled by default) and migrated `imgvwr-render-gpu` from `vello 0.12` to `vello_gpu 0.5` (direct swapchain rendering without `TextureBlitter`, GLES 3.0 compatible)
+- SHM render paths (`sw`, `vello_cpu`, GPU readback) now write directly into the free `wl_shm` buffer without per-frame `Vec` allocations or extra copies, and GPU readback reuses its `wgpu` staging buffer across same-size frames
+- moved `poll()` out of `imgvwr-wayland` into the `imgvwr::ui` frontend event loop; `WaylandContext` now exposes non-blocking `AsFd`, `prepare_read`, `dispatch_pending`, and `flush` primitives for multi-fd multiplexing
+
+#### Fixed
+
+- semi-transparent images now use premultiplied alpha in software resampling, mip-level halving, and Wayland `wl_shm` output (both CPU and GPU readback)
+
 ## [1.2.0] - 2026-12-08
 
 libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` timeout, and `InputEvent::Scroll` carries wheel notches instead of raw axis units.

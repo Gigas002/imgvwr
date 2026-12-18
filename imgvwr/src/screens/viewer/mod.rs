@@ -1,11 +1,7 @@
-//! The viewer, imgvwr's one screen: the image on screen (a still, or an animation's
-//! frames), where it is in the list being browsed, and how it is placed. This module holds
-//! the state and what input does to it; [`view_model`] turns it into the frame to draw and
-//! the window's title, and [`view`] draws that.
-//!
-//! Nothing here waits, reads the clock or draws: the time comes in with each call, and
-//! deleting goes through the [`Files`] port it is handed. Loading an image is libimgvwr's
-//! loader.
+//! The viewer, imgvwr's one screen: wraps `libimgvwr::session::Session` with
+//! display options (`antialiasing`, `filter`), translating Wayland input into
+//! headless [`Command`]s; [`view_model`] builds the frame to draw and [`view`]
+//! draws it.
 //!
 //! ```text
 //! ┌─ cat.png — imgvwr ─────────────────────┐
@@ -19,17 +15,21 @@
 //! └─────────────────────────────────────────┘
 //! ```
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use imgvwr_gui_ui::FilterMethod;
+use imgvwr_render::{Color, FilterMethod};
 use imgvwr_wayland::InputEvent;
+use libimgvwr::async_loader::RequestOutcome;
 use libimgvwr::files::Files;
-use libimgvwr::keybinds::{Action, Key, KeybindMap};
-use libimgvwr::loader::{self, Bitmap};
+use libimgvwr::keybinds::{Key, KeybindMap};
 use libimgvwr::navigator::Navigator;
-use libimgvwr::viewport::ViewportState;
-use tracing::{debug, info, warn};
+#[cfg(test)]
+pub use libimgvwr::session::ImageHolder;
+pub use libimgvwr::session::{Command, KeyAction, Outcome as EventOutcome, Session, SessionConfig};
+use tracing::{info, warn};
+
+use crate::ui::AsyncDecoder;
 
 pub mod view;
 pub mod view_model;
@@ -49,6 +49,8 @@ pub struct Options {
     pub antialiasing: bool,
     /// The filter for antialiased drawing.
     pub filter: FilterMethod,
+    /// Window background color shown around and behind transparent images.
+    pub background: Color,
     /// What the configured keys do.
     pub keybind_map: KeybindMap,
     /// The previous image.
@@ -57,238 +59,117 @@ pub struct Options {
     pub key_right: Key,
 }
 
-/// Either a still image or an animation's frames.
-pub enum ImageHolder {
-    /// A still image.
-    Static(Bitmap),
-    /// An animation, on frame `current`, which shows until `next_at`.
-    #[cfg_attr(
-        not(any(
-            feature = "gif",
-            feature = "avif-anim",
-            feature = "jxl-anim",
-            feature = "webp-anim",
-            feature = "apng"
-        )),
-        allow(dead_code)
-    )]
-    Animated {
-        /// Each frame with how long it shows.
-        frames: Vec<(Bitmap, Duration)>,
-        /// The frame on screen.
-        current: usize,
-        /// When the next frame is due, on the clock the screen is given.
-        next_at: Duration,
-    },
-}
-
-impl ImageHolder {
-    /// The frame on screen.
-    pub fn current(&self) -> &Bitmap {
-        match self {
-            Self::Static(img) => img,
-            Self::Animated {
-                frames, current, ..
-            } => &frames[*current].0,
-        }
-    }
-
-    /// Steps the animation one frame if its time has come; whether the frame changed.
-    fn tick(&mut self, now: Duration) -> bool {
-        if let Self::Animated {
-            frames,
-            current,
-            next_at,
-        } = self
-            && now >= *next_at
-        {
-            *current = (*current + 1) % frames.len();
-            let delay = frames[*current].1;
-            // Keep the animation's own clock; only resync after a stall.
-            *next_at += delay;
-            if *next_at <= now {
-                *next_at = now + delay;
-            }
-            return true;
-        }
-        false
-    }
-
-    /// Time until the next frame is due at `now`; `None` for a still image.
-    fn next_frame_in(&self, now: Duration) -> Option<Duration> {
-        match self {
-            Self::Static(_) => None,
-            Self::Animated { next_at, .. } => Some(next_at.saturating_sub(now)),
+impl Options {
+    /// Extract the headless [`SessionConfig`].
+    pub fn session_config(&self) -> SessionConfig {
+        SessionConfig {
+            min_scale: self.min_scale,
+            max_scale: self.max_scale,
+            scale_step: self.scale_step,
+            keybind_map: self.keybind_map.clone(),
+            key_left: self.key_left,
+            key_right: self.key_right,
         }
     }
 }
 
-/// What an input did.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct EventOutcome {
-    /// The frame must be drawn again.
-    pub dirty: bool,
-    /// The user quit, or nothing is left to show.
-    pub quit: bool,
-    /// Another image is on screen.
-    pub navigated: bool,
-    /// The user zoomed or panned, so the view no longer follows the window.
-    pub unfit: bool,
+#[derive(Debug, Clone, Copy)]
+struct PendingNav {
+    target: usize,
+    forward: bool,
+    tried: usize,
+    request_id: u64,
+    quit_on_exhausted: bool,
 }
 
-/// The viewer's state.
-pub struct ViewerScreen {
-    /// What it is set to.
-    pub options: Options,
-    /// The images being browsed, and which is on screen.
-    pub navigator: Navigator,
-    /// The image on screen.
-    pub image: ImageHolder,
-    /// How it is placed.
-    pub viewport: ViewportState,
-    /// The image follows the window's size until the user zooms or pans.
-    pub fitted: bool,
-}
-
-/// A transparent pixel, shown until an image is loaded.
-pub fn placeholder() -> Bitmap {
-    Bitmap {
-        width: 1,
-        height: 1,
-        pixels: vec![0; 4],
-    }
-}
-
-/// Scale at which `img`, rotated by `rotation`, fits inside `window`.
-pub fn fit_scale(
-    img: &Bitmap,
-    rotation: u16,
-    window: (u32, u32),
-    min_scale: f32,
-    max_scale: f32,
-) -> f32 {
-    let (w, h) = match rotation {
-        90 | 270 => (img.height, img.width),
-        _ => (img.width, img.height),
-    };
-    let sw = window.0 as f32 / w.max(1) as f32;
-    let sh = window.1 as f32 / h.max(1) as f32;
-    sw.min(sh).clamp(min_scale, max_scale)
-}
-
-/// The image at `path`, its animation starting at `now`.
-fn load_image(
-    path: &Path,
-    #[allow(unused_variables)] now: Duration,
-) -> Result<ImageHolder, loader::LoadError> {
-    let _ext = path
-        .extension()
-        .and_then(|e: &std::ffi::OsStr| e.to_str())
-        .map(str::to_ascii_lowercase);
-
-    #[cfg(feature = "gif")]
-    if _ext.as_deref() == Some("gif") {
-        let anim = loader::load_gif_frames(path)?;
-        return Ok(anim_frames_to_holder(anim, now));
-    }
-
-    #[cfg(feature = "jxl-anim")]
-    if _ext.as_deref() == Some("jxl")
-        && let Ok(anim) = loader::load_jxl_anim_frames(path)
-    {
-        return Ok(anim_frames_to_holder(anim, now));
-    }
-
-    #[cfg(feature = "avif-anim")]
-    if _ext.as_deref() == Some("avif")
-        && let Ok(anim) = loader::load_avif_anim_frames(path)
-    {
-        return Ok(anim_frames_to_holder(anim, now));
-    }
-
-    #[cfg(feature = "webp-anim")]
-    if _ext.as_deref() == Some("webp")
-        && let Ok(anim) = loader::load_webp_anim_frames(path)
-    {
-        return Ok(anim_frames_to_holder(anim, now));
-    }
-
-    #[cfg(feature = "apng")]
-    if _ext.as_deref() == Some("png")
-        && let Ok(anim) = loader::load_apng_frames(path)
-    {
-        return Ok(anim_frames_to_holder(anim, now));
-    }
-
-    loader::load(path).map(ImageHolder::Static)
-}
-
-#[cfg(any(
-    feature = "gif",
-    feature = "avif-anim",
-    feature = "jxl-anim",
-    feature = "webp-anim",
-    feature = "apng"
-))]
-fn anim_frames_to_holder(anim: loader::AnimFrames, now: Duration) -> ImageHolder {
-    if anim.frames.len() > 1 {
-        let next_at = now + anim.frames[0].1;
-        ImageHolder::Animated {
-            frames: anim.frames,
-            current: 0,
-            next_at,
-        }
+fn step_index(idx: usize, forward: bool, len: usize) -> usize {
+    if forward {
+        (idx + 1) % len
     } else {
-        let img = anim.frames.into_iter().next().map(|(img, _)| img);
-        ImageHolder::Static(img.unwrap_or_else(placeholder))
+        idx.checked_sub(1).unwrap_or(len - 1)
     }
+}
+
+/// The viewer's screen state: a headless [`Session`] plus display options.
+pub struct ViewerScreen {
+    /// Display options (antialiasing, filter).
+    pub options: Options,
+    /// Headless session holding the navigator, image/animation, and viewport.
+    pub session: Session,
+    /// In-flight asynchronous navigation/delete target (never mutates
+    /// `session.navigator.current` until the image actually loads).
+    pending: Option<PendingNav>,
 }
 
 impl ViewerScreen {
     /// A viewer of the images `navigator` lists, showing the first that loads, from the
     /// cursor on; `None` when none does.
     pub fn open(options: Options, navigator: Navigator, now: Duration) -> Option<Self> {
-        let mut screen = Self {
+        let session = Session::open(options.session_config(), navigator, now)?;
+        Some(Self {
             options,
-            navigator,
-            image: ImageHolder::Static(placeholder()),
-            viewport: ViewportState::default(),
-            fitted: true,
-        };
-        screen.show_loadable(true, true, now).then_some(screen)
+            session,
+            pending: None,
+        })
+    }
+
+    /// Build a viewer screen from a pre-loaded [`ImageHolder`].
+    #[cfg(test)]
+    pub fn from_loaded(options: Options, navigator: Navigator, image: ImageHolder) -> Self {
+        let session = Session::from_loaded(options.session_config(), navigator, image);
+        Self {
+            options,
+            session,
+            pending: None,
+        }
     }
 
     /// The window's title: the file on screen.
     pub fn title(&self) -> String {
-        make_title(self.navigator.current())
+        make_title(self.session.current_path())
     }
 
     /// Steps an animation whose next frame is due at `now`; whether the frame changed.
     pub fn tick(&mut self, now: Duration) -> bool {
-        self.image.tick(now)
+        self.session.tick(now)
     }
 
     /// Time until the next animation frame is due at `now`; `None` for a still image.
     pub fn next_frame_in(&self, now: Duration) -> Option<Duration> {
-        self.image.next_frame_in(now)
+        self.session.next_frame_in(now)
     }
 
     /// Places the image for a window of `window` before drawing: fitted, unless the user
     /// zoomed or panned.
     pub fn fit(&mut self, window: (u32, u32)) {
-        if self.fitted {
-            self.viewport.scale = fit_scale(
-                self.image.current(),
-                self.viewport.rotation,
-                window,
-                self.options.min_scale,
-                self.options.max_scale,
-            );
-            self.viewport.offset = (0.0, 0.0);
-        }
+        self.session.fit(window);
     }
 
-    /// Handles `event` in a window of `window` at `now`, deleting through `files`.
+    /// Adjacent neighbor paths (`next`, `prev`) around the currently displayed
+    /// image, deduplicated and excluding the current image itself.
+    pub fn neighbor_paths(&self) -> Vec<PathBuf> {
+        let paths = &self.session.navigator.paths;
+        let len = paths.len();
+        if len <= 1 {
+            return Vec::new();
+        }
+        let cur = self.session.navigator.current;
+        let next = step_index(cur, true, len);
+        let prev = step_index(cur, false, len);
+        let mut out = vec![paths[next].clone()];
+        if prev != next {
+            out.push(paths[prev].clone());
+        }
+        out
+    }
+
+    /// Schedule speculative prefetching for the current image's neighbors.
+    pub fn prime_prefetch(&self, decoder: &mut dyn AsyncDecoder) {
+        decoder.schedule_prefetch(&self.neighbor_paths());
+    }
+
+    /// Handles `event` synchronously in a window of `window` at `now`, deleting
+    /// through `files`.
     pub fn event(
         &mut self,
         event: InputEvent,
@@ -296,97 +177,135 @@ impl ViewerScreen {
         now: Duration,
         files: &dyn Files,
     ) -> EventOutcome {
-        let outcome = match event {
-            InputEvent::Key(sym) => self.on_key(Key(sym), now, files),
-            InputEvent::Scroll { delta, cursor } => {
-                self.viewport.zoom_by_at(
-                    delta * self.options.scale_step,
-                    self.options.min_scale,
-                    self.options.max_scale,
-                    cursor,
-                    window,
-                );
-                EventOutcome {
-                    dirty: true,
-                    unfit: true,
-                    ..Default::default()
-                }
-            }
-            InputEvent::PointerMotion { dx, dy } => {
-                self.viewport.pan(dx, dy);
-                EventOutcome {
-                    dirty: true,
-                    unfit: true,
-                    ..Default::default()
-                }
-            }
-            InputEvent::PointerButton { .. } => EventOutcome::default(),
+        let cmd = match event {
+            InputEvent::Key { sym, repeat } => Command::Key {
+                key: Key(sym),
+                repeat,
+            },
+            InputEvent::Scroll { delta, cursor } => Command::Zoom { delta, cursor },
+            InputEvent::PointerMotion { dx, dy } => Command::Pan { dx, dy },
+            InputEvent::PointerButton { .. } => return EventOutcome::default(),
         };
-        if outcome.navigated {
-            self.fitted = true;
-        } else if outcome.unfit {
-            self.fitted = false;
-        }
-        outcome
+        self.session.handle(cmd, window, now, files)
     }
 
-    fn on_key(&mut self, key: Key, now: Duration, files: &dyn Files) -> EventOutcome {
-        if key == self.options.key_left {
-            self.on_navigate(false, now)
-        } else if key == self.options.key_right {
-            self.on_navigate(true, now)
-        } else if let Some(action) = self.options.keybind_map.lookup(key) {
+    /// Handles `event` with off-thread decoding via `decoder`: navigation and
+    /// post-delete loads never block the UI thread, while `Delete` always
+    /// targets the image currently on screen.
+    pub fn event_async(
+        &mut self,
+        event: InputEvent,
+        window: (u32, u32),
+        now: Duration,
+        files: &dyn Files,
+        decoder: &mut dyn AsyncDecoder,
+    ) -> EventOutcome {
+        if let InputEvent::Key { sym, repeat } = event {
+            let Some(action) = self.session.classify_key(Key(sym), repeat) else {
+                return EventOutcome::default();
+            };
             match action {
-                Action::Quit => EventOutcome {
-                    quit: true,
-                    ..Default::default()
-                },
-                Action::RotateLeft => {
-                    self.viewport.rotate_left();
-                    debug!(rotation = self.viewport.rotation, "rotated left");
-                    EventOutcome {
-                        dirty: true,
-                        ..Default::default()
-                    }
-                }
-                Action::RotateRight => {
-                    self.viewport.rotate_right();
-                    debug!(rotation = self.viewport.rotation, "rotated right");
-                    EventOutcome {
-                        dirty: true,
-                        ..Default::default()
-                    }
-                }
-                Action::DeleteFile => self.on_delete_file(now, files),
+                KeyAction::Prev => return self.begin_async_navigate(false, now, decoder),
+                KeyAction::Next => return self.begin_async_navigate(true, now, decoder),
+                KeyAction::DeleteFile => return self.begin_async_delete(now, files, decoder),
+                KeyAction::Quit | KeyAction::RotateLeft | KeyAction::RotateRight => {}
             }
-        } else {
-            EventOutcome::default()
+        }
+        self.event(event, window, now, files)
+    }
+
+    /// Poll `decoder` for a completed background load and apply it (or advance
+    /// past a broken file) without blocking.
+    pub fn poll_async(&mut self, decoder: &mut dyn AsyncDecoder, now: Duration) -> EventOutcome {
+        let Some(ready) = decoder.poll_ready() else {
+            return EventOutcome::default();
+        };
+        let Some(pending) = self.pending else {
+            return EventOutcome::default();
+        };
+        if ready.request_id != pending.request_id {
+            return EventOutcome::default();
+        }
+        self.pending = None;
+
+        match ready.outcome {
+            Ok(media) => {
+                self.session.navigator.current = pending.target;
+                self.session.apply_media(media, now);
+                info!(path = %ready.path.display(), "navigated to image");
+                decoder.schedule_prefetch(&self.neighbor_paths());
+                EventOutcome {
+                    dirty: true,
+                    navigated: true,
+                    ..Default::default()
+                }
+            }
+            Err(e) => {
+                warn!(path = %ready.path.display(), error = %e, "failed to load image");
+                let len = self.session.navigator.paths.len();
+                let next_tried = pending.tried + 1;
+                let next_target = step_index(pending.target, pending.forward, len);
+                if next_tried > len
+                    || (!pending.quit_on_exhausted && next_target == self.session.navigator.current)
+                {
+                    return EventOutcome {
+                        quit: pending.quit_on_exhausted,
+                        ..Default::default()
+                    };
+                }
+                self.try_start_candidate(
+                    next_target,
+                    pending.forward,
+                    next_tried,
+                    pending.quit_on_exhausted,
+                    now,
+                    decoder,
+                )
+            }
         }
     }
 
-    fn on_navigate(&mut self, forward: bool, now: Duration) -> EventOutcome {
-        let success = self.show_loadable(forward, false, now);
-        EventOutcome {
-            dirty: success,
-            navigated: success,
-            ..Default::default()
+    fn begin_async_navigate(
+        &mut self,
+        forward: bool,
+        now: Duration,
+        decoder: &mut dyn AsyncDecoder,
+    ) -> EventOutcome {
+        let len = self.session.navigator.paths.len();
+        if len <= 1 {
+            return EventOutcome::default();
         }
+        let base = self
+            .pending
+            .map_or(self.session.navigator.current, |p| p.target);
+        let target = step_index(base, forward, len);
+        if target == self.session.navigator.current {
+            // Wrapped back onto the currently shown image: cancel any pending
+            // navigation so the user stays right here.
+            self.pending = None;
+            decoder.cancel_current();
+            return EventOutcome::default();
+        }
+        self.try_start_candidate(target, forward, 1, false, now, decoder)
     }
 
-    fn on_delete_file(&mut self, now: Duration, files: &dyn Files) -> EventOutcome {
-        let path = self.navigator.current().to_path_buf();
+    fn begin_async_delete(
+        &mut self,
+        now: Duration,
+        files: &dyn Files,
+        decoder: &mut dyn AsyncDecoder,
+    ) -> EventOutcome {
+        let path = self.session.current_path().to_path_buf();
         match files.remove(&path) {
             Ok(()) => {
                 info!(path = %path.display(), "deleted file");
-                if self.navigator.remove_current().is_some() && self.show_loadable(true, true, now)
-                {
-                    EventOutcome {
-                        dirty: true,
-                        navigated: true,
-                        ..Default::default()
-                    }
+                self.pending = None;
+                decoder.cancel_current();
+                decoder.invalidate(&path);
+                if self.session.navigator.remove_current().is_some() {
+                    let target = self.session.navigator.current;
+                    self.try_start_candidate(target, true, 1, true, now, decoder)
                 } else {
-                    // Nothing left that can be shown.
                     EventOutcome {
                         quit: true,
                         ..Default::default()
@@ -400,46 +319,40 @@ impl ViewerScreen {
         }
     }
 
-    fn navigate_to(&mut self, path: &Path, now: Duration) -> bool {
-        match load_image(path, now) {
-            Ok(img) => {
-                self.image = img;
-                self.viewport.reset();
-                info!(path = %path.display(), "navigated to image");
-                true
-            }
-            Err(e) => {
-                warn!(path = %path.display(), error = %e, "failed to load image");
-                false
-            }
-        }
-    }
-
-    /// Show the first entry that loads, walking the list `forward` or back from
-    /// the cursor: from the cursor itself when `try_current`, else from the next
-    /// entry. Every entry is tried at most once, and the one on screen is not
-    /// reloaded. When nothing loads, the cursor goes back to where it was, so it
-    /// always names the image on screen (the one Delete removes).
-    fn show_loadable(&mut self, forward: bool, try_current: bool, now: Duration) -> bool {
-        let start = self.navigator.current;
-        for attempt in 0..self.navigator.paths.len() {
-            if attempt > 0 || !try_current {
-                if forward {
-                    self.navigator.next();
-                } else {
-                    self.navigator.prev();
-                }
-                if !try_current && self.navigator.current == start {
-                    break;
+    fn try_start_candidate(
+        &mut self,
+        target: usize,
+        forward: bool,
+        tried: usize,
+        quit_on_exhausted: bool,
+        now: Duration,
+        decoder: &mut dyn AsyncDecoder,
+    ) -> EventOutcome {
+        let path = self.session.navigator.paths[target].clone();
+        match decoder.request_current(path.clone()) {
+            RequestOutcome::Ready(media) => {
+                self.session.navigator.current = target;
+                self.session.apply_media(media, now);
+                self.pending = None;
+                info!(path = %path.display(), "navigated to image (cached)");
+                decoder.schedule_prefetch(&self.neighbor_paths());
+                EventOutcome {
+                    dirty: true,
+                    navigated: true,
+                    ..Default::default()
                 }
             }
-            let path = self.navigator.current().to_path_buf();
-            if self.navigate_to(&path, now) {
-                return true;
+            RequestOutcome::Pending(request_id) => {
+                self.pending = Some(PendingNav {
+                    target,
+                    forward,
+                    tried,
+                    request_id,
+                    quit_on_exhausted,
+                });
+                EventOutcome::default()
             }
         }
-        self.navigator.current = start;
-        false
     }
 }
 

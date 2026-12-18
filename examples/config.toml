@@ -10,6 +10,15 @@ decorations = false
 # scaled with "nearest" (sharp pixels, fastest).
 antialiasing = false
 
+# Window background color shown around and behind transparent images across all
+# rendering paths: "#RRGGBB", "#RRGGBBAA", or "transparent".
+background = "#000000"
+
+# Rasterizer backend: "auto" | "sw" | "vello-cpu" | "vulkan" | "egl".
+# "auto" selects the highest available compiled backend in priority order:
+# dmabuf/vulkan -> vulkan -> egl -> vello-cpu -> sw.
+renderer = "auto"
+
 # ── Viewer ────────────────────────────────────────────────────────────────────
 [viewer]
 # Minimum zoom-out factor (1.0 = original size).
@@ -29,11 +38,16 @@ scale_step = 0.08
 #   triangle    — bilinear, good balance of speed and quality
 #   catmull_rom — bicubic, sharper than triangle
 #   gaussian    — soft/blurry, rarely preferred
-#   lanczos3    — best quality, slowest on the CPU renderer
-# The GPU renderers sample with vello, which offers nearest, bilinear and
+#   lanczos3    — best quality, slowest on the software ("sw") renderer
+# The vello_cpu and GPU (vello_gpu) renderers offer nearest, bilinear and
 # bicubic: "nearest" stays nearest, "triangle" and "gaussian" are bilinear,
-# "catmull_rom" and "lanczos3" bicubic.
+# "catmull_rom" and "lanczos3" bicubic. The pure-Rust "sw" renderer implements
+# all five kernels directly.
 filter_method = "nearest"
+
+# Speculatively decode the previous and next images on a background thread
+# (bounded memory cache) for instant navigation.
+prefetch = true
 
 # ── Keybindings ───────────────────────────────────────────────────────────────
 # Requires feature "keybinds". When the feature is disabled these values are

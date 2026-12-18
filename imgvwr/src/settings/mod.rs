@@ -3,23 +3,26 @@ mod tests;
 
 use std::path::PathBuf;
 
-use imgvwr_gui_ui as renderer;
+use imgvwr_render as renderer;
 use imgvwr_wayland::keys::keysym_from_str;
 use libimgvwr::keybinds::{Key, KeybindMap};
 
 use crate::{
     cli::Cli,
-    config::{Config, FilterMethod, Keybindings},
+    config::{Config, FilterMethod, Keybindings, RendererChoice},
 };
 
 pub(crate) struct AppSettings {
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) decorations: bool,
     pub(crate) antialiasing: bool,
+    pub(crate) background: renderer::Color,
+    pub(crate) renderer: RendererChoice,
     pub(crate) min_scale: f32,
     pub(crate) max_scale: f32,
     pub(crate) scale_step: f32,
     pub(crate) filter: renderer::FilterMethod,
+    pub(crate) prefetch: bool,
     pub(crate) keybind_map: KeybindMap,
     pub(crate) key_left: Key,
     pub(crate) key_right: Key,
@@ -51,6 +54,14 @@ impl AppSettings {
             paths: cli.paths.clone(),
             decorations: cli.decorations.or(window.decorations).unwrap_or(false),
             antialiasing: cli.antialiasing.or(window.antialiasing).unwrap_or(false),
+            background: background(
+                cli.background.as_deref().or(window.background.as_deref()),
+                problems,
+            ),
+            renderer: cli
+                .renderer
+                .or(window.renderer)
+                .unwrap_or(RendererChoice::Auto),
             min_scale,
             max_scale,
             scale_step: scale_step(cli.scale_step.or(viewer.scale_step), problems),
@@ -60,6 +71,7 @@ impl AppSettings {
                     .or(viewer.filter_method.as_ref())
                     .unwrap_or(&FilterMethod::Nearest),
             ),
+            prefetch: cli.prefetch.or(viewer.prefetch).unwrap_or(true),
             keybind_map: build_keybind_map(&keybindings, problems),
             key_left: Key(keysym_from_str("Left").expect("Left keysym must resolve")),
             key_right: Key(keysym_from_str("Right").expect("Right keysym must resolve")),
@@ -105,6 +117,19 @@ fn scale_step(step: Option<f32>, problems: &mut Vec<String>) -> f32 {
             DEFAULT_SCALE_STEP
         }
         None => DEFAULT_SCALE_STEP,
+    }
+}
+
+fn background(raw: Option<&str>, problems: &mut Vec<String>) -> renderer::Color {
+    let Some(raw) = raw else {
+        return renderer::Color::BLACK;
+    };
+    match raw.parse() {
+        Ok(color) => color,
+        Err(e) => {
+            problems.push(format!("window.background: {e}; using #000000"));
+            renderer::Color::BLACK
+        }
     }
 }
 

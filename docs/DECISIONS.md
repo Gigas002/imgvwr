@@ -121,3 +121,64 @@ per process (still one per process at once, and a failed render broke the others
 failures); treating out of memory as "no GPU" (it would hide real failures). **Cost**:
 the GPU tests run one at a time across processes.
 
+## 2026-12-18 Rework architecture and UX decisions
+
+### Renderer crates separated from design system (no `winit`)
+
+**Decision** (the user, through the QA selector): drop `imgvwr-gui-ui` until actual UI
+widgets (status bar/HUD) exist, keep custom `imgvwr-wayland` (no `winit`), and split
+rendering into `imgvwr-render` (shared plain types and geometry), `imgvwr-render-sw`
+(direct CPU pixel resampler), `imgvwr-render-vello-cpu` (`vello_cpu`), and
+`imgvwr-render-gpu` (`wgpu` + Vello, with separated `vulkan/`, `egl/`, `readback/`, and
+`swapchain/` for `dmabuf`).
+**Why**: a design system owns visual tokens and widgets, not rasterizers or GPU backends;
+per-rasterizer crates let `scripts/check_crates.py` enforce that `sw` cannot pull
+`vello_cpu` or `wgpu`, and `vulkan`/`egl` no longer leak into each other's builds.
+**Alternatives**: keeping renderers inside `imgvwr-gui-ui`, a single `imgvwr-render` crate
+with submodules, or moving windowing to `winit`. **Cost**: 7 workspace crates instead of 4.
+
+### Pure-Rust AVIF via `zenavif 0.2`
+
+**Decision** (the user): replace `image/avif-native` (`dav1d 0.11`), `dav1d 0.12`,
+`mp4parse`, and the hand-written YUV→RGB converter with pure-Rust `zenavif 0.2` (default
+safe features, no `unsafe-asm`), keeping the `avif` and `avif-anim` Cargo features.
+**Why**: removes the system `libdav1d` dependency and duplicate `dav1d` crates in
+`Cargo.lock`, adds 10/12-bit, alpha, and `irot`/`imir`/EXIF support, and matches imgvwr's
+`AGPL-3.0-only` license. **Alternatives**: keeping `dav1d` + `mp4parse`, or enabling
+`zenavif/unsafe-asm` (requires asm build tooling). **Cost**: slightly slower pure-Rust
+AV1 decoding on very large files.
+
+### Unified background color, runtime renderer and prefetch, and Wayland UX
+
+**Decision** (the user): unify background color across all rendering paths via
+`window.background` / `--background` (default `#000000`, supporting `#RRGGBB`, `#RRGGBBAA`,
+and `"transparent"`), add runtime `window.renderer` / `--renderer` (`auto` default) and
+`viewer.prefetch` / `--prefetch` (default `true`), apply EXIF orientation automatically on
+load, use a zero-dependency case-insensitive natural sort with case-sensitive tiebreaker,
+support fractional + integer HiDPI (`scale = 1.0` = 1 physical pixel), repeat only
+navigation and rotation on `wl_keyboard.repeat_info`, and set cursor shapes via
+`wp_cursor_shape_v1` only (`Default` / `Grabbing`).
+**Why**: consistent rendering across CPU/GPU/swapchain, responsive browsing on large
+images, crisp HiDPI display, and safe key repeat that cannot accidentally bulk-delete.
+
+### 2026-12-18: Benchmark spike locks `vello_gpu 0.5` for GPU and `cpu-vello` in default features
+
+Measured with `scripts/measure.py` at 1920×1080 (`FilterMethod::Triangle`, panning) on
+RTX 3060 Laptop GPU (Vulkan) + Ryzen CPU:
+
+- **`vello 0.12` vs `vello_gpu 0.5` (Vulkan, SHM readback)**:
+  - 24 MP zoomed-out (`scale=0.32`, 40 frames, n=8): `535.94 ms` (676.5 MB RSS) → **`447.52 ms` (-16.5 %, 570.4 MB RSS)**
+  - 24 MP zoomed-in (`scale=2.5`, 40 frames, n=8): `496.67 ms` (653.6 MB RSS) → **`412.43 ms` (-17.0 %, 638.9 MB RSS)**
+  - 96 MP zoomed-in (`scale=2.5`, 20 frames, n=5): `565.60 ms` (1213.6 MB RSS) → **`573.62 ms` (+1.4 %, 822.1 MB RSS, -391.5 MB RSS)** while uploading full 12000×8000 texture without 8192-atlas crop churn.
+- **`sw` vs `vello_cpu 0.5` (CPU, zero-copy SHM)**:
+  - 24 MP zoomed-out (`scale=0.32`, 40 frames, n=6): `307.31 ms` (229.7 MB RSS) → **`183.85 ms` (-40.2 %, 151.4 MB RSS)**
+  - 24 MP zoomed-in (`scale=2.5`, 40 frames, n=6): `1.110 s` (123.8 MB RSS) → **`148.13 ms` (-86.7 %, 7.5× faster, 197.1 MB RSS)**
+  - 96 MP zoomed-in (`scale=2.5`, 20 frames, n=5): `694.64 ms` (398.4 MB RSS) → **`283.10 ms` (-59.2 %, 746.4 MB RSS)**
+
+**Decision**:
+- Migrate `imgvwr-render-gpu` from `vello 0.12` to `vello_gpu 0.5` (`default-features = false, features = ["wgpu", "full_image_support"]`): faster on 24 MP, far lower RSS, renders directly to the swapchain without `TextureBlitter`, works on EGL/GLES 3.0 without compute shaders, and shares `vello_common 0.5` with `vello_cpu 0.5`.
+- Include `cpu-vello` in `imgvwr`'s `default` features (`imgvwr-render-sw` remains always compiled in for `--no-default-features` and `--renderer sw`).
+- Expose runtime selection via `window.renderer` / `--renderer` (`auto | sw | vello-cpu | vulkan | egl`).
+
+
+

@@ -129,12 +129,15 @@ impl Config {
             window: merge_section(base.window, overlay.window, |b, o| Window {
                 decorations: o.decorations.or(b.decorations),
                 antialiasing: o.antialiasing.or(b.antialiasing),
+                background: o.background.or(b.background),
+                renderer: o.renderer.or(b.renderer),
             }),
             viewer: merge_section(base.viewer, overlay.viewer, |b, o| Viewer {
                 min_scale: o.min_scale.or(b.min_scale),
                 max_scale: o.max_scale.or(b.max_scale),
                 scale_step: o.scale_step.or(b.scale_step),
                 filter_method: o.filter_method.or(b.filter_method),
+                prefetch: o.prefetch.or(b.prefetch),
             }),
             keybindings: merge_section(base.keybindings, overlay.keybindings, |b, o| Keybindings {
                 quit: o.quit.or(b.quit),
@@ -181,6 +184,8 @@ fn merge_section<T, F: FnOnce(T, T) -> T>(base: Option<T>, overlay: Option<T>, f
 pub struct Window {
     pub decorations: Option<bool>,
     pub antialiasing: Option<bool>,
+    pub background: Option<String>,
+    pub renderer: Option<RendererChoice>,
 }
 
 impl Default for Window {
@@ -188,8 +193,22 @@ impl Default for Window {
         Window {
             decorations: Some(false),
             antialiasing: Some(false),
+            background: Some("#000000".to_string()),
+            renderer: Some(RendererChoice::Auto),
         }
     }
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[cfg_attr(feature = "config", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "config", serde(rename_all = "kebab-case"))]
+pub enum RendererChoice {
+    #[default]
+    Auto,
+    Sw,
+    VelloCpu,
+    Vulkan,
+    Egl,
 }
 
 #[derive(Clone, Debug)]
@@ -199,6 +218,7 @@ pub struct Viewer {
     pub max_scale: Option<f32>,
     pub scale_step: Option<f32>,
     pub filter_method: Option<FilterMethod>,
+    pub prefetch: Option<bool>,
 }
 
 impl Default for Viewer {
@@ -208,6 +228,7 @@ impl Default for Viewer {
             max_scale: Some(100.0),
             scale_step: Some(0.08),
             filter_method: Some(FilterMethod::Nearest),
+            prefetch: Some(true),
         }
     }
 }

@@ -9,28 +9,29 @@ use crate::screens::viewer::ImageHolder;
 use crate::testing::options;
 
 fn screen(antialiasing: bool) -> ViewerScreen {
-    ViewerScreen {
-        options: crate::screens::viewer::Options {
+    let mut s = ViewerScreen::from_loaded(
+        crate::screens::viewer::Options {
             antialiasing,
             filter: FilterMethod::CatmullRom,
             ..options()
         },
-        navigator: Navigator {
+        Navigator {
             paths: vec![PathBuf::from("a.png")],
             current: 0,
         },
-        image: ImageHolder::Static(Bitmap {
+        ImageHolder::Static(Bitmap {
             width: 3,
             height: 2,
             pixels: (0..24).collect(),
         }),
-        viewport: ViewportState {
-            scale: 2.5,
-            offset: (4.0, -1.0),
-            rotation: 270,
-        },
-        fitted: false,
-    }
+    );
+    s.session.viewport = ViewportState {
+        scale: 2.5,
+        offset: (4.0, -1.0),
+        rotation: 270,
+    };
+    s.session.fitted = false;
+    s
 }
 
 #[test]
@@ -38,7 +39,10 @@ fn the_frame_is_the_image_as_placed() {
     let screen = screen(true);
     let vm = build(&screen, (640, 480));
     assert_eq!((vm.image.width, vm.image.height), (3, 2));
-    assert_eq!(vm.image.pixels, screen.image.current().pixels.as_slice());
+    assert_eq!(
+        vm.image.pixels,
+        screen.session.current_bitmap().pixels.as_slice()
+    );
     assert_eq!(
         vm.view,
         View {

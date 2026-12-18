@@ -11,7 +11,7 @@ name = "imgvwr"
 path = "src/main.rs"
 
 [features]
-default = ["png", "logging", "config", "keybinds"]
+default = ["png", "logging", "config", "keybinds", "cpu-vello"]
 logging = ["dep:tracing-subscriber"]
 config = ["dep:toml", "dep:serde", "dep:serde_ignored"]
 keybinds = []
@@ -26,19 +26,24 @@ gif = ["libimgvwr/gif"]
 webp-anim = ["libimgvwr/webp-anim"]
 apng = ["libimgvwr/apng"]
 decorations = ["imgvwr-wayland/decorations"]
-gpu-vulkan = ["imgvwr-gui-ui/gpu-vulkan"]
-gpu-gles = ["imgvwr-gui-ui/gpu-gles"]
-dmabuf       = ["gpu-vulkan", "imgvwr-gui-ui/dmabuf", "imgvwr-wayland/dmabuf"]
-completions  = ["dep:clap_complete", "dep:clap_complete_nushell"]
+cpu-vello = ["dep:imgvwr-render-vello-cpu"]
+gpu-vulkan = ["dep:imgvwr-render-gpu", "imgvwr-render-gpu/vulkan"]
+gpu-egl = ["dep:imgvwr-render-gpu", "imgvwr-render-gpu/egl"]
+dmabuf = ["gpu-vulkan", "imgvwr-render-gpu/dmabuf", "imgvwr-wayland/dmabuf"]
+completions = ["dep:clap_complete", "dep:clap_complete_nushell"]
 
 [dependencies]
 libimgvwr = { path = "../libimgvwr", default-features = false }
 imgvwr-wayland = { path = "../imgvwr-wayland" }
-imgvwr-gui-ui = { path = "../imgvwr-gui-ui" }
+imgvwr-render = { path = "../imgvwr-render" }
+imgvwr-render-sw = { path = "../imgvwr-render-sw" }
+imgvwr-render-vello-cpu = { path = "../imgvwr-render-vello-cpu", optional = true }
+imgvwr-render-gpu = { path = "../imgvwr-render-gpu", optional = true, default-features = false }
 
 clap = { version = "4", features = ["derive"] }
 clap_complete = { version = "4", optional = true }
 clap_complete_nushell = { version = "4", optional = true }
+rustix = { version = "1", features = ["event", "time"] }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_ignored = { version = "0.1", optional = true }
 toml = { version = "1", optional = true }

@@ -6,6 +6,7 @@ fn default_has_all_fields_set() {
     let w = cfg.window.unwrap();
     assert_eq!(w.decorations, Some(false));
     assert_eq!(w.antialiasing, Some(false));
+    assert_eq!(w.background.as_deref(), Some("#000000"));
     let v = cfg.viewer.unwrap();
     assert!((v.min_scale.unwrap() - 0.1).abs() < f32::EPSILON);
     assert!((v.max_scale.unwrap() - 100.0).abs() < f32::EPSILON);
@@ -70,6 +71,8 @@ fn merge_overlay_wins_on_conflict() {
         window: Some(Window {
             decorations: Some(false),
             antialiasing: Some(true),
+            background: Some("#112233".into()),
+            renderer: Some(RendererChoice::Sw),
         }),
         viewer: None,
         keybindings: None,
@@ -79,6 +82,8 @@ fn merge_overlay_wins_on_conflict() {
         window: Some(Window {
             decorations: Some(true),
             antialiasing: None,
+            background: None,
+            renderer: Some(RendererChoice::VelloCpu),
         }),
         viewer: None,
         keybindings: None,
@@ -88,6 +93,8 @@ fn merge_overlay_wins_on_conflict() {
     let w = merged.window.unwrap();
     assert_eq!(w.decorations, Some(true));
     assert_eq!(w.antialiasing, Some(true));
+    assert_eq!(w.background.as_deref(), Some("#112233"));
+    assert_eq!(w.renderer, Some(RendererChoice::VelloCpu));
 }
 
 #[test]

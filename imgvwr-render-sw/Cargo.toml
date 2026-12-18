@@ -1,0 +1,14 @@
+[package]
+name = "imgvwr-render-sw"
+version.workspace = true
+description = "Pure-Rust software pixel rasterizer for imgvwr"
+edition.workspace = true
+license.workspace = true
+readme = "../README.md"
+repository.workspace = true
+
+[dependencies]
+imgvwr-render = { path = "../imgvwr-render" }
+
+[lints]
+workspace = true

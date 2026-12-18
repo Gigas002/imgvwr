@@ -5,11 +5,13 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io;
+use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use imgvwr_gui_ui::{FilterMethod, View};
+use imgvwr_render::{Color, FilterMethod, View};
 use imgvwr_wayland::InputEvent;
+use imgvwr_wayland::keyboard::RepeatTracker;
 use imgvwr_wayland::keys::keysym_from_str;
 use libimgvwr::clock::ManualClock;
 use libimgvwr::files::Files;
@@ -23,9 +25,20 @@ use crate::ui::{Renderer, Window};
 #[cfg(feature = "png")]
 use libimgvwr::navigator::Navigator;
 
-/// A key by its name, as the window reports it.
+/// A key by its name, as the window reports it (initial press).
 pub fn key(name: &str) -> InputEvent {
-    InputEvent::Key(keysym_from_str(name).expect("a known key name"))
+    InputEvent::Key {
+        sym: keysym_from_str(name).expect("a known key name"),
+        repeat: false,
+    }
+}
+
+/// An auto-repeated key press by its name.
+pub fn key_repeat(name: &str) -> InputEvent {
+    InputEvent::Key {
+        sym: keysym_from_str(name).expect("a known key name"),
+        repeat: true,
+    }
 }
 
 /// The options of the default settings: scale 0.1 to 100, 0.08 a notch, no
@@ -38,6 +51,7 @@ pub fn options() -> Options {
         scale_step: 0.08,
         antialiasing: false,
         filter: FilterMethod::Lanczos3,
+        background: Color::BLACK,
         keybind_map: KeybindMap::new(k("q"), k("bracketleft"), k("bracketright"), k("Delete")),
         key_left: k("Left"),
         key_right: k("Right"),
@@ -71,8 +85,8 @@ pub fn open(dir: &Path, first: &str) -> ViewerScreen {
 #[cfg(feature = "png")]
 pub fn name(screen: &ViewerScreen) -> String {
     screen
-        .navigator
-        .current()
+        .session
+        .current_path()
         .file_name()
         .expect("a file name")
         .to_string_lossy()
@@ -110,6 +124,10 @@ pub enum Step {
     FrameDone,
     /// Nothing comes before the timeout: the clock moves on by it.
     Wait,
+    /// Hold a repeating key down (emits the initial press and arms repeat).
+    HoldKey(&'static str),
+    /// Release the currently held key.
+    ReleaseKey,
 }
 
 /// A window that plays a script, one step per dispatch, and records what it was asked.
@@ -118,6 +136,7 @@ pub struct FakeWindow<'a> {
     steps: VecDeque<Step>,
     clock: &'a ManualClock,
     events: Vec<InputEvent>,
+    repeat: RepeatTracker,
     redraw: bool,
     ready: bool,
     size: (u32, u32),
@@ -133,10 +152,13 @@ pub struct FakeWindow<'a> {
 impl<'a> FakeWindow<'a> {
     /// An 800 × 600 window that asks for a first frame and plays `steps`.
     pub fn new(steps: impl IntoIterator<Item = Step>, clock: &'a ManualClock) -> Self {
+        let mut repeat = RepeatTracker::default();
+        repeat.set_info(20, 400); // 50 ms interval, 400 ms delay
         Self {
             steps: steps.into_iter().collect(),
             clock,
             events: vec![],
+            repeat,
             redraw: true,
             ready: true,
             size: (800, 600),
@@ -149,7 +171,7 @@ impl<'a> FakeWindow<'a> {
 }
 
 impl Window for FakeWindow<'_> {
-    fn dispatch(&mut self, timeout: Option<Duration>) -> io::Result<()> {
+    fn wait(&mut self, timeout: Option<Duration>, _extra_fds: &[BorrowedFd<'_>]) -> io::Result<()> {
         self.timeouts.push(timeout);
         match self.steps.pop_front() {
             Some(Step::Input(events)) => self.events.extend(events),
@@ -160,6 +182,12 @@ impl Window for FakeWindow<'_> {
             Some(Step::Busy) => self.ready = false,
             Some(Step::FrameDone) => self.ready = true,
             Some(Step::Wait) => self.clock.advance(timeout.unwrap_or_default()),
+            Some(Step::HoldKey(name)) => {
+                let sym = keysym_from_str(name).expect("a known key name");
+                self.repeat.key_pressed(1, sym, true);
+                self.events.push(InputEvent::Key { sym, repeat: false });
+            }
+            Some(Step::ReleaseKey) => self.repeat.key_released(1),
             None => self.closed = true,
         }
         Ok(())
@@ -197,8 +225,24 @@ impl Window for FakeWindow<'_> {
         self.titles.push(title.to_owned());
     }
 
-    fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> io::Result<()> {
-        assert_eq!(pixels.len(), width as usize * height as usize * 4);
+    fn next_repeat_in(&mut self, now: Duration) -> Option<Duration> {
+        self.repeat.next_repeat_in(now)
+    }
+
+    fn tick_repeat(&mut self, now: Duration) -> Option<InputEvent> {
+        self.repeat
+            .tick(now)
+            .map(|sym| InputEvent::Key { sym, repeat: true })
+    }
+
+    fn present_with(
+        &mut self,
+        width: u32,
+        height: u32,
+        draw: &mut dyn FnMut(&mut [u8]),
+    ) -> io::Result<()> {
+        let mut buf = vec![0u8; width as usize * height as usize * 4];
+        draw(&mut buf);
         self.presented.push((width, height));
         Ok(())
     }
@@ -233,6 +277,6 @@ impl Renderer for FakeRenderer {
             size: frame.size,
         });
         let (w, h) = frame.size;
-        window.present(&vec![0; w as usize * h as usize * 4], w, h)
+        window.present_with(w, h, &mut |dst| dst.fill(0))
     }
 }

@@ -1,0 +1,15 @@
+[package]
+name = "imgvwr-render-vello-cpu"
+version.workspace = true
+description = "CPU rasterizer for imgvwr powered by vello_cpu"
+edition.workspace = true
+license.workspace = true
+readme = "../README.md"
+repository.workspace = true
+
+[dependencies]
+imgvwr-render = { path = "../imgvwr-render" }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "u8_pipeline", "multithreading"] }
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-use imgvwr_gui_ui::{FilterMethod, Image, View};
+use imgvwr_render::{Color, FilterMethod, Image, View};
 use libimgvwr::clock::ManualClock;
 
 use super::*;
@@ -18,6 +18,7 @@ fn draw_hands_the_view_model_to_the_renderer() {
         },
         view: View::default(),
         filter: FilterMethod::Gaussian,
+        background: Color::BLACK,
         size: (30, 20),
     };
     draw(&vm, &mut renderer, &mut window).unwrap();

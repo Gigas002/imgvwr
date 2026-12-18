@@ -16,6 +16,63 @@ fn defaults_resolve_without_problems() {
     assert_eq!((s.min_scale, s.max_scale), (0.1, 100.0));
     assert_eq!(s.scale_step, 0.08);
     assert_eq!(s.log_level, "warn");
+    assert_eq!(s.background, renderer::Color::BLACK);
+    assert_eq!(s.renderer, RendererChoice::Auto);
+    assert!(s.prefetch);
+}
+
+#[test]
+fn prefetch_can_be_disabled_via_config_or_cli() {
+    let mut cfg = Config::default();
+    cfg.viewer.as_mut().unwrap().prefetch = Some(false);
+    let (s, problems) = resolve(&[], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(!s.prefetch);
+
+    let (s, problems) = resolve(&["--prefetch=true"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(s.prefetch);
+
+    let (s, problems) = resolve(&["--prefetch=false"], &Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(!s.prefetch);
+}
+
+#[test]
+fn renderer_choice_resolves_from_cli_and_config() {
+    let mut cfg = Config::default();
+    cfg.window.as_mut().unwrap().renderer = Some(RendererChoice::Sw);
+    let (s, problems) = resolve(&[], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::Sw);
+
+    let (s, problems) = resolve(&["--renderer", "vello-cpu"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::VelloCpu);
+
+    let (s, problems) = resolve(&["--renderer", "vulkan"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::Vulkan);
+
+    let (s, problems) = resolve(&["--renderer", "egl"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.renderer, RendererChoice::Egl);
+}
+
+#[test]
+fn background_parses_and_invalid_falls_back_to_black() {
+    let (s, problems) = resolve(&["--background", "transparent"], &Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.background, renderer::Color::TRANSPARENT);
+
+    let (s, problems) = resolve(&["--background", "#1e2a3b80"], &Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.background, renderer::Color::rgba(0x1e, 0x2a, 0x3b, 0x80));
+
+    let (s, problems) = resolve(&["--background", "not-a-color"], &Config::default());
+    assert_eq!(s.background, renderer::Color::BLACK);
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("not-a-color"), "{problems:?}");
 }
 
 #[test]

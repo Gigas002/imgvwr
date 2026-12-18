@@ -1,0 +1,26 @@
+[package]
+name = "imgvwr-render-gpu"
+version.workspace = true
+description = "GPU rasterizer for imgvwr with separated Vulkan and EGL backends"
+edition.workspace = true
+license.workspace = true
+readme = "../README.md"
+repository.workspace = true
+
+[features]
+# Render on the GPU via Vulkan (strictly compiles only wgpu/vulkan).
+vulkan = ["dep:imgvwr-render", "dep:wgpu", "dep:vello_gpu", "dep:pollster", "dep:tracing", "wgpu/vulkan", "wgpu/wgsl"]
+# Render on the GPU via EGL/OpenGL ES (strictly compiles only wgpu/gles).
+egl = ["dep:imgvwr-render", "dep:wgpu", "dep:vello_gpu", "dep:pollster", "dep:tracing", "wgpu/gles", "wgpu/wgsl"]
+# Present on a Vulkan swapchain built on the window's Wayland handles, without readback.
+dmabuf = ["vulkan"]
+
+[dependencies]
+imgvwr-render = { path = "../imgvwr-render", optional = true }
+tracing = { version = "0.1", optional = true }
+wgpu = { version = "30", optional = true, default-features = false }
+vello_gpu = { version = "0.5", optional = true, default-features = false, features = ["wgpu", "full_image_support"] }
+pollster = { version = "1", optional = true }
+
+[lints]
+workspace = true

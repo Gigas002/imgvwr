@@ -7,16 +7,10 @@
 mod tests;
 
 use std::path::Path;
-#[cfg(any(
-    feature = "gif",
-    feature = "avif-anim",
-    feature = "jxl-anim",
-    feature = "webp-anim",
-    feature = "apng"
-))]
 use std::time::Duration;
 
-use image::{DynamicImage, ImageError};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageError};
 
 /// Errors that can occur when loading an image.
 #[derive(Debug)]
@@ -78,12 +72,100 @@ impl Bitmap {
     }
 }
 
+/// Either a decoded still image or a multi-frame animation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Media {
+    /// A single still image.
+    Static(Bitmap),
+    /// An animation with at least two frames and their display durations.
+    Animated(Vec<(Bitmap, Duration)>),
+}
+
+/// Load a still image or animation from `path`, dispatching to the enabled
+/// animated decoders when the file extension matches and falling back to
+/// [`load`] for stills.
+///
+/// # Errors
+///
+/// Returns [`LoadError`] if the file cannot be read, decoded, or is in an
+/// unsupported format.
+pub fn load_media(path: &Path) -> Result<Media, LoadError> {
+    let _ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+
+    #[cfg(feature = "gif")]
+    if _ext.as_deref() == Some("gif") {
+        return Ok(anim_to_media(load_gif_frames(path)?));
+    }
+
+    #[cfg(feature = "jxl-anim")]
+    if _ext.as_deref() == Some("jxl")
+        && let Ok(anim) = load_jxl_anim_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    #[cfg(feature = "avif-anim")]
+    if _ext.as_deref() == Some("avif")
+        && let Ok(anim) = load_avif_anim_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    #[cfg(feature = "webp-anim")]
+    if _ext.as_deref() == Some("webp")
+        && let Ok(anim) = load_webp_anim_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    #[cfg(feature = "apng")]
+    if _ext.as_deref() == Some("png")
+        && let Ok(anim) = load_apng_frames(path)
+    {
+        return Ok(anim_to_media(anim));
+    }
+
+    load(path).map(Media::Static)
+}
+
+#[cfg(any(
+    feature = "gif",
+    feature = "avif-anim",
+    feature = "jxl-anim",
+    feature = "webp-anim",
+    feature = "apng"
+))]
+fn anim_to_media(anim: AnimFrames) -> Media {
+    if anim.frames.len() > 1 {
+        Media::Animated(anim.frames)
+    } else if let Some((img, _)) = anim.frames.into_iter().next() {
+        Media::Static(img)
+    } else {
+        Media::Static(Bitmap {
+            width: 1,
+            height: 1,
+            pixels: vec![0; 4],
+        })
+    }
+}
+
 /// Load an image from `path`.
 ///
 /// Blocking, single-threaded. Only the first frame is loaded for formats that
 /// support animation; subsequent frames are ignored.
 pub fn load(path: &Path) -> Result<Bitmap, LoadError> {
     decode(path).map(Bitmap::from_image)
+}
+
+fn map_image_err(e: ImageError) -> LoadError {
+    match e {
+        ImageError::IoError(io_err) => LoadError::Io(io_err),
+        ImageError::Unsupported(_) => LoadError::UnsupportedFormat,
+        other => LoadError::Decode(other),
+    }
 }
 
 fn decode(path: &Path) -> Result<DynamicImage, LoadError> {
@@ -98,11 +180,132 @@ fn decode(path: &Path) -> Result<DynamicImage, LoadError> {
         return load_jxl(path);
     }
 
-    image::open(path).map_err(|e| match e {
-        ImageError::IoError(io_err) => LoadError::Io(io_err),
-        ImageError::Unsupported(_) => LoadError::UnsupportedFormat,
-        other => LoadError::Decode(other),
-    })
+    #[cfg(feature = "avif")]
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+        == Some("avif")
+    {
+        return load_avif(path);
+    }
+
+    let reader = image::ImageReader::open(path)
+        .map_err(LoadError::Io)?
+        .with_guessed_format()
+        .map_err(LoadError::Io)?;
+    let mut decoder = reader.into_decoder().map_err(map_image_err)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder).map_err(map_image_err)?;
+    img.apply_orientation(orientation);
+    Ok(img)
+}
+
+#[cfg(any(feature = "avif", feature = "avif-anim"))]
+fn avif_decoder_config() -> zenavif::DecoderConfig {
+    zenavif::DecoderConfig::new()
+        .prefer_8bit(true)
+        .frame_size_limit((MAX_IMAGE_BYTES / 4) as u32)
+}
+
+#[cfg(any(feature = "avif", feature = "avif-anim"))]
+fn pixel_buf_to_dynamic(pixels: &zenavif::PixelBuf) -> Result<DynamicImage, LoadError> {
+    let width = pixels.width();
+    let height = pixels.height();
+    let stride_px = width as usize;
+    let bpp = pixels.row_bytes().checked_div(stride_px).unwrap_or(0);
+
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    match bpp {
+        4 => {
+            for row in pixels.rows() {
+                rgba.extend_from_slice(&row[..stride_px * 4]);
+            }
+        }
+        3 => {
+            for row in pixels.rows() {
+                for px in row[..stride_px * 3].as_chunks::<3>().0 {
+                    rgba.extend_from_slice(&[px[0], px[1], px[2], 255]);
+                }
+            }
+        }
+        1 => {
+            for row in pixels.rows() {
+                for &g in &row[..stride_px] {
+                    rgba.extend_from_slice(&[g, g, g, 255]);
+                }
+            }
+        }
+        other => {
+            return Err(avif_err(format!(
+                "unexpected AVIF bytes per pixel: {other}"
+            )));
+        }
+    }
+
+    image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, rgba)
+        .map(DynamicImage::ImageRgba8)
+        .ok_or_else(|| avif_err("AVIF buffer size mismatch".into()))
+}
+
+#[cfg(any(feature = "avif", feature = "avif-anim"))]
+fn apply_avif_orientation(
+    mut img: DynamicImage,
+    rotation: Option<zenavif::ImageRotation>,
+    mirror: Option<zenavif::ImageMirror>,
+    exif: Option<&[u8]>,
+) -> DynamicImage {
+    if rotation.is_some() || mirror.is_some() {
+        // MIAF §7.3.6.7: irot (counter-clockwise) is applied before imir.
+        if let Some(rot) = rotation {
+            img = match rot.angle % 360 {
+                90 => img.rotate270(),
+                180 => img.rotate180(),
+                270 => img.rotate90(),
+                _ => img,
+            };
+        }
+        if let Some(mir) = mirror {
+            img = match mir.axis {
+                0 => img.flipv(),
+                1 => img.fliph(),
+                _ => img,
+            };
+        }
+    } else if let Some(exif_bytes) = exif
+        && let Some(orient) = Orientation::from_exif_chunk(exif_bytes)
+    {
+        img.apply_orientation(orient);
+    }
+    img
+}
+
+#[cfg(any(feature = "avif", feature = "avif-anim"))]
+fn avif_err(msg: String) -> LoadError {
+    use image::error::{DecodingError, ImageFormatHint};
+    LoadError::Decode(ImageError::Decoding(DecodingError::new(
+        ImageFormatHint::Name("AVIF".to_owned()),
+        msg,
+    )))
+}
+
+#[cfg(feature = "avif")]
+fn load_avif(path: &Path) -> Result<DynamicImage, LoadError> {
+    let file_bytes = std::fs::read(path).map_err(LoadError::Io)?;
+    let config = avif_decoder_config();
+    let mut decoder = zenavif::ManagedAvifDecoder::new(&file_bytes, &config)
+        .map_err(|e| avif_err(format!("{e}")))?;
+    let (pixels, info) = decoder
+        .decode_full(&zenavif::Unstoppable)
+        .map_err(|e| avif_err(format!("{e}")))?;
+    let img = pixel_buf_to_dynamic(&pixels)?;
+    Ok(apply_avif_orientation(
+        img,
+        info.rotation,
+        info.mirror,
+        info.exif.as_deref(),
+    ))
 }
 
 /// A [`jxl::api::JxlParallelRunner`] that spreads work across all available
@@ -364,12 +567,14 @@ fn first_frame_only(path: &Path, mut frames: Vec<(DynamicImage, Duration)>) -> A
     AnimFrames::new(frames)
 }
 
-/// Decode the frames of an `image` animation within the frame budget.
+/// Decode the frames of an `image` animation within the frame budget, applying
+/// `orientation` to each frame.
 #[cfg(any(feature = "gif", feature = "webp-anim", feature = "apng"))]
 fn collect_budgeted(
     path: &Path,
     frames: image::Frames<'_>,
     mut budget: FrameBudget,
+    orientation: Orientation,
 ) -> Result<AnimFrames, LoadError> {
     let mut out = Vec::new();
     for frame in frames {
@@ -388,7 +593,9 @@ fn collect_budgeted(
         if over && !out.is_empty() {
             return Ok(first_frame_only(path, out));
         }
-        out.push((DynamicImage::ImageRgba8(buffer), Duration::from_millis(ms)));
+        let mut img = DynamicImage::ImageRgba8(buffer);
+        img.apply_orientation(orientation);
+        out.push((img, Duration::from_millis(ms)));
     }
     Ok(AnimFrames::new(out))
 }
@@ -414,12 +621,18 @@ pub fn load_gif_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     use image::codecs::gif::GifDecoder;
 
     let file = std::fs::File::open(path).map_err(LoadError::Io)?;
-    let decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| match e {
+    let mut decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
 
-    collect_budgeted(path, decoder.into_frames(), FrameBudget::default())
+    collect_budgeted(
+        path,
+        decoder.into_frames(),
+        FrameBudget::default(),
+        orientation,
+    )
 }
 
 /// Load an animated WebP from `path`, returning all frames with their display durations.
@@ -434,7 +647,7 @@ pub fn load_webp_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     use image::codecs::webp::WebPDecoder;
 
     let file = std::fs::File::open(path).map_err(LoadError::Io)?;
-    let decoder = WebPDecoder::new(BufReader::new(file)).map_err(|e| match e {
+    let mut decoder = WebPDecoder::new(BufReader::new(file)).map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
@@ -443,7 +656,14 @@ pub fn load_webp_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
         return Err(LoadError::UnsupportedFormat);
     }
 
-    collect_budgeted(path, decoder.into_frames(), FrameBudget::default())
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+
+    collect_budgeted(
+        path,
+        decoder.into_frames(),
+        FrameBudget::default(),
+        orientation,
+    )
 }
 
 /// Load an animated PNG (APNG) from `path`, returning all frames with their display durations.
@@ -458,7 +678,7 @@ pub fn load_apng_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     use image::codecs::png::PngDecoder;
 
     let file = std::fs::File::open(path).map_err(LoadError::Io)?;
-    let decoder = PngDecoder::new(BufReader::new(file)).map_err(|e| match e {
+    let mut decoder = PngDecoder::new(BufReader::new(file)).map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
@@ -472,111 +692,57 @@ pub fn load_apng_frames(path: &Path) -> Result<AnimFrames, LoadError> {
         return Err(LoadError::UnsupportedFormat);
     }
 
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+
     let apng = decoder.apng().map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
 
-    collect_budgeted(path, apng.into_frames(), FrameBudget::default())
+    collect_budgeted(
+        path,
+        apng.into_frames(),
+        FrameBudget::default(),
+        orientation,
+    )
 }
 
-/// Load an animated AVIF sequence from `path`.
+/// Load an animated AVIF sequence from `path` using pure-Rust `zenavif`.
 ///
-/// Parses the ISOBMFF container with `mp4parse`, extracts per-frame AV1 OBU
-/// data, decodes each frame with `dav1d`, and converts YUV → RGBA.
-/// Returns `Err(LoadError::UnsupportedFormat)` when no AV1 video track is found
-/// (e.g. a static AVIF stored as an image item rather than a video sequence).
+/// Streams frames one at a time against [`MAX_ANIMATION_BYTES`], applying
+/// container `irot`/`imir` (or EXIF) orientation to each frame.
+/// Returns `Err(LoadError::UnsupportedFormat)` when the file is not animated.
 #[cfg(feature = "avif-anim")]
 pub fn load_avif_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
-    use std::io::Cursor;
-
-    use mp4parse::unstable::{CheckedInteger, create_sample_table};
-    use mp4parse::{SampleEntry, TrackType, VideoCodecSpecific, read_mp4};
-
     let file_bytes = std::fs::read(path).map_err(LoadError::Io)?;
+    let config = avif_decoder_config();
+    let mut decoder =
+        zenavif::AnimationDecoder::new(&file_bytes, &config).map_err(|e| match e.error() {
+            zenavif::Error::Unsupported(_) | zenavif::Error::InvalidParameters(_) => {
+                LoadError::UnsupportedFormat
+            }
+            _ => avif_err(format!("{e}")),
+        })?;
 
-    let mut cursor = Cursor::new(&file_bytes);
-    let ctx = read_mp4(&mut cursor).map_err(|e| avif_anim_container_err(format!("{e:?}")))?;
-
-    // Find the first AV1 video track.
-    let track = ctx
-        .tracks
-        .iter()
-        .find(|t| {
-            matches!(t.track_type, TrackType::Video | TrackType::Picture)
-                && t.stsd.as_ref().is_some_and(|stsd| {
-                    stsd.descriptions.iter().any(|d| {
-                        matches!(
-                            d,
-                            SampleEntry::Video(v)
-                                if matches!(v.codec_specific, VideoCodecSpecific::AV1Config(_))
-                        )
-                    })
-                })
-        })
-        .ok_or(LoadError::UnsupportedFormat)?;
-
-    // Extract the AV1 Sequence Header OBU from the av1C box.
-    let config_obus: Vec<u8> = track
-        .stsd
-        .as_ref()
-        .and_then(|stsd| {
-            stsd.descriptions.iter().find_map(|d| {
-                if let SampleEntry::Video(v) = d
-                    && let VideoCodecSpecific::AV1Config(av1c) = &v.codec_specific
-                {
-                    return Some(av1c.config_obus().to_vec());
-                }
-                None
-            })
-        })
-        .unwrap_or_default();
-
-    let timescale = track.timescale.as_ref().map(|ts| ts.0).unwrap_or(90_000);
-
-    let sample_table =
-        create_sample_table(track, CheckedInteger(0)).ok_or(LoadError::UnsupportedFormat)?;
-
-    if sample_table.is_empty() {
-        return Err(LoadError::UnsupportedFormat);
-    }
-
-    let mut settings = dav1d::Settings::new();
-    // Single-threaded ensures each send_data immediately produces a picture.
-    settings.set_n_threads(1);
-    let mut decoder = dav1d::Decoder::with_settings(&settings)
-        .map_err(|e| avif_anim_decode_err(format!("decoder init: {e:?}")))?;
-
-    let mut frames = Vec::with_capacity(sample_table.len());
+    let spatial = decoder.info().spatial;
+    let exif = decoder.info().exif.clone();
+    let mut frames = Vec::new();
     let mut budget = FrameBudget::default();
 
-    for indice in sample_table.iter() {
-        let start = indice.start_offset.0 as usize;
-        let end = indice.end_offset.0 as usize;
-        if start >= file_bytes.len() || end > file_bytes.len() || start >= end {
-            continue;
-        }
-
-        // Prepend the Sequence Header OBU so each frame is self-contained.
-        let mut obu = config_obus.clone();
-        obu.extend_from_slice(&file_bytes[start..end]);
-
-        decoder
-            .send_data(obu, None, None, None)
-            .map_err(|e| avif_anim_decode_err(format!("send_data: {e:?}")))?;
-
-        let picture = decoder
-            .get_picture()
-            .map_err(|e| avif_anim_decode_err(format!("get_picture: {e:?}")))?;
-
-        if !budget.admit(picture.width(), picture.height()) && !frames.is_empty() {
+    while let Some(frame) = decoder
+        .next_frame(&zenavif::Unstoppable)
+        .map_err(|e| avif_err(format!("{e}")))?
+    {
+        if !budget.admit(frame.pixels.width(), frame.pixels.height()) && !frames.is_empty() {
             return Ok(first_frame_only(path, frames));
         }
-        let img = yuv_to_rgba(&picture)?;
-
-        let ticks = (indice.end_composition.0 - indice.start_composition.0).max(0) as u64;
-        let ms = (ticks * 1000).checked_div(timescale).unwrap_or(100).max(10);
-
+        let img = apply_avif_orientation(
+            pixel_buf_to_dynamic(&frame.pixels)?,
+            spatial.rotation,
+            spatial.mirror,
+            exif.as_deref(),
+        );
+        let ms = u64::from(frame.duration_ms).max(10);
         frames.push((img, Duration::from_millis(ms)));
     }
 
@@ -585,139 +751,6 @@ pub fn load_avif_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     }
 
     Ok(AnimFrames::new(frames))
-}
-
-#[cfg(feature = "avif-anim")]
-fn yuv_to_rgba(picture: &dav1d::Picture) -> Result<DynamicImage, LoadError> {
-    use dav1d::pixel::YUVRange;
-    use dav1d::{PixelLayout, PlanarImageComponent};
-
-    let width = picture.width() as usize;
-    let height = picture.height() as usize;
-    let full_range = picture.color_range() == YUVRange::Full;
-
-    let y_plane = picture.plane(PlanarImageComponent::Y);
-    let stride_y = picture.stride(PlanarImageComponent::Y) as usize;
-
-    let mut pixels = vec![0u8; width * height * 4];
-
-    match picture.pixel_layout() {
-        PixelLayout::I400 => {
-            for row in 0..height {
-                for col in 0..width {
-                    let y = scale_y(y_plane[row * stride_y + col], full_range);
-                    let v = y.clamp(0.0, 255.0) as u8;
-                    let idx = (row * width + col) * 4;
-                    pixels[idx] = v;
-                    pixels[idx + 1] = v;
-                    pixels[idx + 2] = v;
-                    pixels[idx + 3] = 255;
-                }
-            }
-        }
-        PixelLayout::I420 => {
-            let u_plane = picture.plane(PlanarImageComponent::U);
-            let v_plane = picture.plane(PlanarImageComponent::V);
-            let stride_uv = picture.stride(PlanarImageComponent::U) as usize;
-            for row in 0..height {
-                for col in 0..width {
-                    let y = scale_y(y_plane[row * stride_y + col], full_range);
-                    let u = scale_uv(u_plane[(row / 2) * stride_uv + col / 2], full_range);
-                    let v = scale_uv(v_plane[(row / 2) * stride_uv + col / 2], full_range);
-                    write_rgb(&mut pixels, row, col, width, bt709(y, u, v));
-                }
-            }
-        }
-        PixelLayout::I422 => {
-            let u_plane = picture.plane(PlanarImageComponent::U);
-            let v_plane = picture.plane(PlanarImageComponent::V);
-            let stride_uv = picture.stride(PlanarImageComponent::U) as usize;
-            for row in 0..height {
-                for col in 0..width {
-                    let y = scale_y(y_plane[row * stride_y + col], full_range);
-                    let u = scale_uv(u_plane[row * stride_uv + col / 2], full_range);
-                    let v = scale_uv(v_plane[row * stride_uv + col / 2], full_range);
-                    write_rgb(&mut pixels, row, col, width, bt709(y, u, v));
-                }
-            }
-        }
-        PixelLayout::I444 => {
-            let u_plane = picture.plane(PlanarImageComponent::U);
-            let v_plane = picture.plane(PlanarImageComponent::V);
-            let stride_uv = picture.stride(PlanarImageComponent::U) as usize;
-            for row in 0..height {
-                for col in 0..width {
-                    let y = scale_y(y_plane[row * stride_y + col], full_range);
-                    let u = scale_uv(u_plane[row * stride_uv + col], full_range);
-                    let v = scale_uv(v_plane[row * stride_uv + col], full_range);
-                    write_rgb(&mut pixels, row, col, width, bt709(y, u, v));
-                }
-            }
-        }
-    }
-
-    image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width as u32, height as u32, pixels)
-        .map(DynamicImage::ImageRgba8)
-        .ok_or_else(|| avif_anim_decode_err("buffer size mismatch".into()))
-}
-
-#[cfg(feature = "avif-anim")]
-#[inline]
-fn scale_y(raw: u8, full_range: bool) -> f32 {
-    if full_range {
-        raw as f32
-    } else {
-        (raw as f32 - 16.0) * (255.0 / 219.0)
-    }
-}
-
-#[cfg(feature = "avif-anim")]
-#[inline]
-fn scale_uv(raw: u8, full_range: bool) -> f32 {
-    if full_range {
-        raw as f32 - 128.0
-    } else {
-        (raw as f32 - 128.0) * (255.0 / 224.0)
-    }
-}
-
-// BT.709 YCbCr → RGB
-#[cfg(feature = "avif-anim")]
-#[inline]
-fn bt709(y: f32, u: f32, v: f32) -> (u8, u8, u8) {
-    (
-        (y + 1.5748 * v).clamp(0.0, 255.0) as u8,
-        (y - 0.1873 * u - 0.4681 * v).clamp(0.0, 255.0) as u8,
-        (y + 1.8556 * u).clamp(0.0, 255.0) as u8,
-    )
-}
-
-#[cfg(feature = "avif-anim")]
-#[inline]
-fn write_rgb(pixels: &mut [u8], row: usize, col: usize, width: usize, rgb: (u8, u8, u8)) {
-    let idx = (row * width + col) * 4;
-    pixels[idx] = rgb.0;
-    pixels[idx + 1] = rgb.1;
-    pixels[idx + 2] = rgb.2;
-    pixels[idx + 3] = 255;
-}
-
-#[cfg(feature = "avif-anim")]
-fn avif_anim_container_err(msg: String) -> LoadError {
-    use image::error::{DecodingError, ImageFormatHint};
-    LoadError::Decode(ImageError::Decoding(DecodingError::new(
-        ImageFormatHint::Name("AVIF-anim".to_owned()),
-        msg,
-    )))
-}
-
-#[cfg(feature = "avif-anim")]
-fn avif_anim_decode_err(msg: String) -> LoadError {
-    use image::error::{DecodingError, ImageFormatHint};
-    LoadError::Decode(ImageError::Decoding(DecodingError::new(
-        ImageFormatHint::Name("AVIF-anim".to_owned()),
-        msg,
-    )))
 }
 
 /// Load all frames from an animated JXL file.

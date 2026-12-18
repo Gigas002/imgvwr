@@ -2,7 +2,7 @@
 //! the filter, and the window's size. The screen must be fitted to the window first
 //! ([`super::ViewerScreen::fit`]).
 
-use imgvwr_gui_ui::{FilterMethod, Image, View};
+use imgvwr_render::{Color, FilterMethod, Image, View};
 
 use super::ViewerScreen;
 
@@ -18,14 +18,16 @@ pub struct FrameVm<'a> {
     pub view: View,
     /// The filter: the configured one when antialiasing, else the nearest pixel.
     pub filter: FilterMethod,
+    /// Window background color.
+    pub background: Color,
     /// The window's size.
     pub size: (u32, u32),
 }
 
 /// The frame `screen` shows in a window of `size`.
 pub fn build(screen: &ViewerScreen, size: (u32, u32)) -> FrameVm<'_> {
-    let bitmap = screen.image.current();
-    let viewport = &screen.viewport;
+    let bitmap = screen.session.current_bitmap();
+    let viewport = &screen.session.viewport;
     FrameVm {
         image: Image {
             width: bitmap.width,
@@ -42,6 +44,7 @@ pub fn build(screen: &ViewerScreen, size: (u32, u32)) -> FrameVm<'_> {
         } else {
             FilterMethod::Nearest
         },
+        background: screen.options.background,
         size,
     }
 }

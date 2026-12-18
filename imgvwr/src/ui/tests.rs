@@ -5,7 +5,6 @@ use imgvwr_wayland::InputEvent;
 use libimgvwr::clock::ManualClock;
 use libimgvwr::loader::Bitmap;
 use libimgvwr::navigator::Navigator;
-use libimgvwr::viewport::ViewportState;
 
 use super::*;
 use crate::screens::viewer::ImageHolder;
@@ -20,16 +19,14 @@ fn bitmap(width: u32) -> Bitmap {
 }
 
 fn screen(image: ImageHolder) -> ViewerScreen {
-    ViewerScreen {
-        options: options(),
-        navigator: Navigator {
+    ViewerScreen::from_loaded(
+        options(),
+        Navigator {
             paths: vec![PathBuf::from("/pics/cat.png")],
             current: 0,
         },
         image,
-        viewport: ViewportState::default(),
-        fitted: true,
-    }
+    )
 }
 
 /// Runs `screen` on a fake window playing `steps`; the window, the frames drawn.
@@ -48,6 +45,7 @@ fn play<'c>(
             renderer: &mut renderer,
             clock,
             files: &files,
+            decoder: None,
         },
     )
     .unwrap();
@@ -183,4 +181,248 @@ fn delete_goes_through_the_files_port() {
     let (_, _, files) = play(&mut s, vec![Step::Input(vec![key("Delete")])], &clock);
     assert_eq!(*files.removed.borrow(), [dir.path().join("a.png")]);
     assert!(dir.path().join("a.png").exists());
+}
+
+#[test]
+fn poll_fds_reports_signalled_and_idle_eventfds() {
+    use rustix::event::{EventfdFlags, eventfd};
+    use std::os::fd::AsFd;
+
+    let idle = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).expect("eventfd");
+    let ready = eventfd(1, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).expect("eventfd");
+
+    let status = poll_fds(&[idle.as_fd(), ready.as_fd()], Some(Duration::ZERO)).unwrap();
+    assert_eq!(status, vec![false, true]);
+
+    let status_idle = poll_fds(&[idle.as_fd()], Some(Duration::ZERO)).unwrap();
+    assert_eq!(status_idle, vec![false]);
+}
+
+#[derive(Default)]
+struct FakeDecoder {
+    next_id: u64,
+    /// Immediate cache hits by path.
+    cached: std::collections::HashMap<PathBuf, libimgvwr::loader::Media>,
+    /// Queue of outcomes to deliver on subsequent `poll_ready` calls.
+    deliveries: std::collections::VecDeque<ReadyLoad>,
+    /// Paths requested via `request_current`.
+    requested: Vec<PathBuf>,
+    /// Neighbor prefetch sets requested.
+    prefetches: Vec<Vec<PathBuf>>,
+    /// Paths invalidated (on delete).
+    invalidated: Vec<PathBuf>,
+    /// Number of cancellations.
+    cancellations: usize,
+}
+
+impl FakeDecoder {
+    fn deliver_ok(&mut self, request_id: u64, path: PathBuf, width: u32) {
+        self.deliveries.push_back(ReadyLoad {
+            request_id,
+            path,
+            outcome: Ok(libimgvwr::loader::Media::Static(bitmap(width))),
+        });
+    }
+
+    fn deliver_err(&mut self, request_id: u64, path: PathBuf) {
+        self.deliveries.push_back(ReadyLoad {
+            request_id,
+            path,
+            outcome: Err(libimgvwr::loader::LoadError::UnsupportedFormat),
+        });
+    }
+}
+
+impl AsyncDecoder for FakeDecoder {
+    fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
+        None
+    }
+
+    fn clear_wake(&self) {}
+
+    fn request_current(&mut self, path: PathBuf) -> RequestOutcome {
+        self.requested.push(path.clone());
+        if let Some(media) = self.cached.remove(&path) {
+            return RequestOutcome::Ready(media);
+        }
+        self.next_id += 1;
+        RequestOutcome::Pending(self.next_id)
+    }
+
+    fn cancel_current(&mut self) {
+        self.cancellations += 1;
+    }
+
+    fn schedule_prefetch(&mut self, neighbors: &[PathBuf]) {
+        self.prefetches.push(neighbors.to_vec());
+    }
+
+    fn invalidate(&mut self, path: &Path) {
+        self.invalidated.push(path.to_path_buf());
+    }
+
+    fn poll_ready(&mut self) -> Option<ReadyLoad> {
+        self.deliveries.pop_front()
+    }
+}
+
+#[test]
+fn async_navigation_skips_broken_files_and_keeps_delete_target_safe() {
+    let clock = ManualClock::new();
+    let files = FakeFiles::default();
+    let paths = vec![
+        PathBuf::from("/pics/a.png"),
+        PathBuf::from("/pics/bad.png"),
+        PathBuf::from("/pics/c.png"),
+    ];
+    let mut s = ViewerScreen::from_loaded(
+        options(),
+        Navigator {
+            paths: paths.clone(),
+            current: 0,
+        },
+        ImageHolder::Static(bitmap(1)),
+    );
+    let mut dec = FakeDecoder::default();
+
+    // Pressing Right requests bad.png asynchronously; a.png stays on screen!
+    let o = s.event_async(key("Right"), (800, 600), clock.now(), &files, &mut dec);
+    assert!(!o.navigated);
+    assert_eq!(s.session.current_path(), Path::new("/pics/a.png"));
+    assert_eq!(dec.requested, [paths[1].clone()]);
+
+    // Worker reports bad.png failed -> screen automatically requests c.png!
+    dec.deliver_err(1, paths[1].clone());
+    let o = s.poll_async(&mut dec, clock.now());
+    assert!(!o.navigated);
+    assert_eq!(s.session.current_path(), Path::new("/pics/a.png"));
+    assert_eq!(dec.requested, [paths[1].clone(), paths[2].clone()]);
+
+    // Worker finishes c.png -> screen switches to c.png and schedules prefetch!
+    dec.deliver_ok(2, paths[2].clone(), 3);
+    let o = s.poll_async(&mut dec, clock.now());
+    assert!(o.navigated && o.dirty);
+    assert_eq!(s.session.current_path(), Path::new("/pics/c.png"));
+    assert_eq!(s.session.current_bitmap().width, 3);
+    assert_eq!(
+        dec.prefetches.last().unwrap(),
+        &[paths[0].clone(), paths[1].clone()]
+    );
+}
+
+#[test]
+fn async_cache_hit_switches_immediately_without_pending_decode() {
+    let clock = ManualClock::new();
+    let files = FakeFiles::default();
+    let paths = vec![PathBuf::from("/pics/a.png"), PathBuf::from("/pics/b.png")];
+    let mut s = ViewerScreen::from_loaded(
+        options(),
+        Navigator {
+            paths: paths.clone(),
+            current: 0,
+        },
+        ImageHolder::Static(bitmap(1)),
+    );
+    let mut dec = FakeDecoder::default();
+    dec.cached.insert(
+        paths[1].clone(),
+        libimgvwr::loader::Media::Static(bitmap(9)),
+    );
+
+    let o = s.event_async(key("Right"), (800, 600), clock.now(), &files, &mut dec);
+    assert!(o.navigated && o.dirty);
+    assert_eq!(s.session.current_path(), Path::new("/pics/b.png"));
+    assert_eq!(s.session.current_bitmap().width, 9);
+}
+
+#[test]
+fn async_delete_while_loading_deletes_displayed_image_and_invalidates_cache() {
+    let clock = ManualClock::new();
+    let files = FakeFiles::default();
+    let paths = vec![PathBuf::from("/pics/a.png"), PathBuf::from("/pics/b.png")];
+    let mut s = ViewerScreen::from_loaded(
+        options(),
+        Navigator {
+            paths: paths.clone(),
+            current: 0,
+        },
+        ImageHolder::Static(bitmap(1)),
+    );
+    let mut dec = FakeDecoder::default();
+
+    // Start loading b.png, then press Delete before b.png finishes.
+    s.event_async(key("Right"), (800, 600), clock.now(), &files, &mut dec);
+    s.event_async(key("Delete"), (800, 600), clock.now(), &files, &mut dec);
+
+    // Must have deleted a.png (the image on screen), NOT b.png!
+    assert_eq!(*files.removed.borrow(), [paths[0].clone()]);
+    assert_eq!(dec.invalidated, [paths[0].clone()]);
+    assert!(dec.cancellations >= 1);
+
+    // Delivering the post-delete load of b.png switches to b.png.
+    dec.deliver_ok(2, paths[1].clone(), 5);
+    let o = s.poll_async(&mut dec, clock.now());
+    assert!(o.navigated && !o.quit);
+    assert_eq!(s.session.current_path(), Path::new("/pics/b.png"));
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn eventfd_decoder_wakes_poll_fds_on_completion() {
+    let dir = folder(&["a.png"]);
+    let mut dec = EventFdDecoder::new(false).expect("eventfd decoder");
+    let RequestOutcome::Pending(id) = dec.request_current(dir.path().join("a.png")) else {
+        panic!("expected pending");
+    };
+    let wake = dec.wake_fd().expect("wake fd");
+    let ready = poll_fds(&[wake], Some(Duration::from_secs(5))).unwrap();
+    assert_eq!(ready, vec![true]);
+    dec.clear_wake();
+    let loaded = dec.poll_ready().expect("decoded image ready");
+    assert_eq!(loaded.request_id, id);
+    assert!(loaded.outcome.is_ok());
+}
+
+#[test]
+fn holding_rotation_key_repeats_through_event_loop_until_released() {
+    let clock = ManualClock::new();
+    let ms = Duration::from_millis;
+    let mut s = screen(ImageHolder::Static(bitmap(4)));
+    // Initial frame -> hold `]` (90°) -> wait delay 400 ms (180°) -> wait 50 ms (270°) -> release.
+    let (window, frames, _) = play(
+        &mut s,
+        vec![
+            Step::Input(vec![]),
+            Step::HoldKey("bracketright"),
+            Step::Wait,
+            Step::Wait,
+            Step::ReleaseKey,
+        ],
+        &clock,
+    );
+    let rotations: Vec<u16> = frames.iter().map(|f| f.view.rotation).collect();
+    assert_eq!(rotations, [0, 90, 180, 270]);
+    assert_eq!(
+        window.timeouts,
+        [
+            Some(Duration::ZERO),
+            None,
+            Some(ms(400)),
+            Some(ms(50)),
+            Some(ms(50)),
+            None,
+        ]
+    );
+}
+
+#[test]
+fn repeated_delete_and_quit_keys_are_ignored() {
+    let clock = ManualClock::new();
+    let mut s = screen(ImageHolder::Static(bitmap(4)));
+    let (_, _, files) = play(
+        &mut s,
+        vec![Step::Input(vec![key_repeat("Delete"), key_repeat("q")])],
+        &clock,
+    );
+    assert!(files.removed.borrow().is_empty());
 }

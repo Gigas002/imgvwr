@@ -17,12 +17,10 @@ A minimal, fast image viewer for Wayland, written in Rust.
 | Feature                      | Runtime requirement                                                  |
 | ---------------------------- | -------------------------------------------------------------------- |
 | `gpu-vulkan`                 | Vulkan-capable driver (Mesa, NVIDIA, etc.)                           |
-| `gpu-gles`                   | EGL + OpenGL ES 3.1 driver (vello needs compute shaders)             |
+| `gpu-egl`                    | EGL + OpenGL ES 3.0 driver                                           |
 | `dmabuf`                     | Compositor with `zwp_linux_dmabuf_v1` support (implies `gpu-vulkan`) |
 | `decorations`                | Compositor with `zxdg_decoration_manager_v1` support                 |
-| `avif` / `avif-anim`         | `libdav1d`                                                           |
-| `jxl` / `jxl-anim`           | `libjxl`                                                             |
-| `gif` / `webp-anim` / `apng` | `libc` (virtually always present)                                    |
+| `gif` / `webp-anim` / `apng` / `avif` / `avif-anim` / `jxl` / `jxl-anim` | pure Rust (no extra system libraries) |
 
 **Build-time:**
 
@@ -40,15 +38,16 @@ A minimal, fast image viewer for Wayland, written in Rust.
 | `jpeg`        | no      | JPEG decoding                                    |
 | `webp`        | no      | WebP (static) decoding                           |
 | `webp-anim`   | no      | WebP animation                                   |
-| `avif`        | no      | AVIF (static) decoding via dav1d                 |
-| `avif-anim`   | no      | AVIF animation via dav1d + mp4parse              |
+| `avif`        | no      | AVIF (static) decoding via pure-Rust zenavif     |
+| `avif-anim`   | no      | AVIF animation via pure-Rust zenavif             |
 | `jxl`         | no      | JPEG XL (static) decoding                        |
 | `jxl-anim`    | no      | JPEG XL animation                                |
 | `gif`         | no      | GIF (animated) decoding                          |
 | `apng`        | no      | Animated PNG decoding                            |
 | `decorations` | no      | Server-side window decorations                   |
-| `gpu-vulkan`  | no      | GPU rendering via vello on wgpu/Vulkan           |
-| `gpu-gles`    | no      | GPU rendering via vello on wgpu/OpenGL ES        |
+| `cpu-vello`   | yes     | CPU rendering via SIMD/multithreaded vello_cpu   |
+| `gpu-vulkan`  | no      | GPU rendering via vello_gpu on wgpu/Vulkan       |
+| `gpu-egl`     | no      | GPU rendering via vello_gpu on wgpu/EGL (GLES)   |
 | `dmabuf`      | no      | DMA-BUF zero-copy display (implies `gpu-vulkan`) |
 | `logging`     | yes     | `RUST_LOG`-driven tracing output                 |
 | `config`      | yes     | TOML config file parsing                         |
@@ -105,10 +104,13 @@ default) instead of being silently ignored.
 | `--config <PATH>`                  | Load an additional config file (layered on top of system/user config)        |
 | `-d, --decorations [true\|false]`  | Override window decoration setting                                           |
 | `-a, --antialiasing [true\|false]` | Override antialiasing setting                                                |
+| `--background <COLOR>`             | Window background color (`#RRGGBB`, `#RRGGBBAA`, or `transparent`; default `#000000`) |
+| `--renderer <BACKEND>`             | Rasterizer backend: `auto`, `sw`, `vello-cpu`, `vulkan`, `egl` (default `auto`) |
 | `--min-scale <FLOAT>`              | Minimum zoom factor (e.g. `0.1`)                                             |
 | `--max-scale <FLOAT>`              | Maximum zoom factor (e.g. `100.0`)                                           |
 | `--scale-step <FLOAT>`             | Zoom step per scroll notch (e.g. `0.1`)                                      |
 | `--filter-method <METHOD>`         | Scaling filter: `nearest`, `triangle`, `catmull-rom`, `gaussian`, `lanczos3` |
+| `--prefetch [true\|false]`         | Speculatively decode previous/next images in the background (default `true`) |
 | `--log-level <LEVEL>`              | Log level: `error`, `warn`, `info`, `debug`, `trace`                         |
 | `-h, --help`                       | Print help                                                                   |
 
