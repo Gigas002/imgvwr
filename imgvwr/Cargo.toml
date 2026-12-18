@@ -43,6 +43,7 @@ imgvwr-render-gpu = { path = "../imgvwr-render-gpu", optional = true, default-fe
 clap = { version = "4", features = ["derive"] }
 clap_complete = { version = "4", optional = true }
 clap_complete_nushell = { version = "4", optional = true }
+rustix = { version = "1", features = ["event", "time"] }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_ignored = { version = "0.1", optional = true }
 toml = { version = "1", optional = true }

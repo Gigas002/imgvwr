@@ -7,6 +7,7 @@
 //! change is drawn only when the compositor is ready for a frame; until then it is owed.
 
 use std::io;
+use std::os::fd::{AsFd, BorrowedFd};
 use std::time::Duration;
 
 use imgvwr_wayland::{InputEvent, WaylandContext};
@@ -21,14 +22,59 @@ use crate::screens::viewer::view_model::{self, FrameVm};
 #[cfg(test)]
 mod tests;
 
+/// Poll `fds` for readability (`POLLIN`), waiting up to `timeout` (`None` blocks
+/// indefinitely). Returns one `bool` per fd indicating whether any revents fired.
+pub(crate) fn poll_fds(fds: &[BorrowedFd<'_>], timeout: Option<Duration>) -> io::Result<Vec<bool>> {
+    let mut pfds: Vec<rustix::event::PollFd<'_>> = fds
+        .iter()
+        .map(|fd| rustix::event::PollFd::new(fd, rustix::event::PollFlags::IN))
+        .collect();
+    let timespec = timeout.map(|t| rustix::time::Timespec {
+        tv_sec: t.as_secs().try_into().unwrap_or(i64::MAX),
+        tv_nsec: t.subsec_nanos().into(),
+    });
+    match rustix::event::poll(&mut pfds, timespec.as_ref()) {
+        Ok(_) => Ok(pfds.iter().map(|p| !p.revents().is_empty()).collect()),
+        Err(rustix::io::Errno::INTR) => Ok(vec![false; fds.len()]),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Frontend-owned Wayland poller: flushes outgoing requests, polls the Wayland
+/// socket together with any `extra_fds` (e.g. background decoder wake `eventfd`)
+/// up to `timeout`, reads any arrived socket bytes, and dispatches pending
+/// events into `wayland.state`.
+fn poll_wayland(
+    wayland: &mut WaylandContext,
+    extra_fds: &[BorrowedFd<'_>],
+    timeout: Option<Duration>,
+) -> io::Result<()> {
+    wayland.flush()?;
+
+    if let Some(guard) = wayland.prepare_read() {
+        let mut fds = Vec::with_capacity(1 + extra_fds.len());
+        fds.push(wayland.as_fd());
+        fds.extend_from_slice(extra_fds);
+        let ready = poll_fds(&fds, timeout)?;
+        if ready[0] {
+            guard.read()?;
+        }
+        // Dropping `guard` when `ready[0]` is false cancels the prepared read.
+    }
+
+    wayland.dispatch_pending()
+}
+
 /// The window the viewer shows in.
 pub trait Window {
-    /// Waits for the compositor's events, at most `timeout` (`None`: until one comes).
+    /// Waits for compositor events (or readability on `extra_fds`), at most
+    /// `timeout` (`None`: until an event arrives), then dispatches pending
+    /// window events.
     ///
     /// # Errors
     ///
-    /// When the connection fails.
-    fn dispatch(&mut self, timeout: Option<Duration>) -> io::Result<()>;
+    /// When polling or the connection fails.
+    fn wait(&mut self, timeout: Option<Duration>, extra_fds: &[BorrowedFd<'_>]) -> io::Result<()>;
     /// The input that came since the last call.
     fn take_events(&mut self) -> Vec<InputEvent>;
     /// Whether the compositor asked for a frame (a configure, an expose).
@@ -72,8 +118,8 @@ pub trait Renderer {
 }
 
 impl Window for WaylandContext {
-    fn dispatch(&mut self, timeout: Option<Duration>) -> io::Result<()> {
-        WaylandContext::dispatch(self, timeout)
+    fn wait(&mut self, timeout: Option<Duration>, extra_fds: &[BorrowedFd<'_>]) -> io::Result<()> {
+        poll_wayland(self, extra_fds, timeout)
     }
 
     fn take_events(&mut self) -> Vec<InputEvent> {
@@ -159,7 +205,7 @@ pub fn run(screen: &mut ViewerScreen, ports: Ports<'_>) -> io::Result<()> {
         } else {
             screen.next_frame_in(clock.now())
         };
-        window.dispatch(timeout)?;
+        window.wait(timeout, &[])?;
 
         let events = window.take_events();
         let mut dirty = window.take_redraw() || redraw_pending;

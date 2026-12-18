@@ -3,8 +3,10 @@
 //! keyboard and pointer input as plain [`InputEvent`]s. Nothing here decodes or draws.
 //!
 //! [`WaylandContext`] is the public entry point. It wraps [`WaylandState`]
-//! (the dispatch target) together with the [`EventQueue`] so that
-//! [`WaylandContext::dispatch`] can borrow both fields without conflict.
+//! (the dispatch target) together with the [`EventQueue`] and exposes
+//! non-blocking primitives ([`WaylandContext::flush`],
+//! [`WaylandContext::prepare_read`], [`WaylandContext::dispatch_pending`], and
+//! `AsFd`) so the frontend owns the `poll()` loop.
 //!
 //! Submodules:
 //! - [`shm`]: SHM pool backed by a `memfd` (Phase 5.1)
@@ -16,7 +18,10 @@ pub mod shm;
 #[cfg(test)]
 mod tests;
 
-use std::{io, time::Duration};
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+};
 
 #[cfg(feature = "decorations")]
 use tracing::warn;
@@ -340,12 +345,14 @@ impl WaylandContext {
         }
 
         // Normally the other buffer was released long ago; if the compositor
-        // still holds both, wait for one.
+        // still holds both, wait for a wl_buffer.release event.
         let slot = loop {
             if let Some(slot) = self.state.shm_busy.iter().position(|busy| !busy) {
                 break slot;
             }
-            self.dispatch(None)?;
+            self.event_queue
+                .blocking_dispatch(&mut self.state)
+                .map_err(io::Error::other)?;
         };
 
         let shm = self.shm.as_mut().expect("buffers were just created");
@@ -424,42 +431,19 @@ impl WaylandContext {
             .map_err(|e| io::Error::new(io::ErrorKind::BrokenPipe, e))
     }
 
-    /// Wait up to `timeout` for compositor events and dispatch them.
+    /// Prepare to read events from the Wayland socket.
     ///
-    /// `None` waits until an event arrives; `Some(Duration::ZERO)` only
-    /// dispatches what is already readable. Callers pass a zero timeout while
-    /// a redraw is pending, so the first frame is drawn without waiting for
-    /// input: a window that never got a buffer is never mapped and so never
-    /// receives any.
-    pub fn dispatch(&mut self, timeout: Option<Duration>) -> io::Result<()> {
-        use std::os::fd::AsFd;
+    /// Returns `None` if events are already queued and ready to dispatch via
+    /// [`Self::dispatch_pending`]; returns `Some(ReadGuard)` when the caller
+    /// should poll [`Self::as_fd`] for readability and then call
+    /// [`ReadGuard::read`] (or drop the guard to cancel).
+    pub fn prepare_read(&self) -> Option<ReadGuard> {
+        self.event_queue.prepare_read().map(ReadGuard)
+    }
 
-        self.flush()?;
-
-        if let Some(guard) = self.event_queue.prepare_read() {
-            let fd = self.conn.as_fd();
-            let mut pfd = [rustix::event::PollFd::new(
-                &fd,
-                rustix::event::PollFlags::IN,
-            )];
-            let timeout = timeout.map(|t| rustix::time::Timespec {
-                tv_sec: t.as_secs().try_into().unwrap_or(i64::MAX),
-                tv_nsec: t.subsec_nanos().into(),
-            });
-            match rustix::event::poll(&mut pfd, timeout.as_ref()) {
-                Ok(_) | Err(rustix::io::Errno::INTR) => {}
-                Err(e) => return Err(e.into()),
-            }
-            // Always attempt the read: WouldBlock means no data arrived
-            // (timeout or spurious wakeup), which is fine.
-            match guard.read() {
-                Ok(_) => {}
-                Err(wayland_client::backend::WaylandError::Io(e))
-                    if e.kind() == io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(io::Error::other(e)),
-            }
-        }
-
+    /// Dispatch all already-buffered Wayland events into [`Self::state`]
+    /// without blocking on the socket.
+    pub fn dispatch_pending(&mut self) -> io::Result<()> {
         self.event_queue
             .dispatch_pending(&mut self.state)
             .map(|_| ())
@@ -497,11 +481,41 @@ impl WaylandContext {
     /// (and by server-side decorations, when used).
     ///
     /// The title is buffered and sent on the next Wayland socket flush (i.e.
-    /// the next `dispatch` call or `commit_frame`).
+    /// the next `flush` call or `commit_frame`).
     pub fn set_title(&mut self, title: &str) {
         if let Some(toplevel) = &self.state.xdg_toplevel {
             debug!(title, "setting window title");
             toplevel.set_title(title.to_string());
+        }
+    }
+}
+
+impl AsFd for WaylandContext {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.conn.as_fd()
+    }
+}
+
+/// Guard returned by [`WaylandContext::prepare_read`] for non-blocking socket
+/// reads coordinated by the frontend's `poll()` loop.
+pub struct ReadGuard(wayland_client::backend::ReadEventsGuard);
+
+impl ReadGuard {
+    /// Read available bytes from the Wayland socket into the queue, treating
+    /// `WouldBlock` as a benign wakeup with no new data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if the Wayland connection failed.
+    pub fn read(self) -> io::Result<()> {
+        match self.0.read() {
+            Ok(_) => Ok(()),
+            Err(wayland_client::backend::WaylandError::Io(e))
+                if e.kind() == io::ErrorKind::WouldBlock =>
+            {
+                Ok(())
+            }
+            Err(e) => Err(io::Error::other(e)),
         }
     }
 }

@@ -181,3 +181,18 @@ fn delete_goes_through_the_files_port() {
     assert_eq!(*files.removed.borrow(), [dir.path().join("a.png")]);
     assert!(dir.path().join("a.png").exists());
 }
+
+#[test]
+fn poll_fds_reports_signalled_and_idle_eventfds() {
+    use rustix::event::{EventfdFlags, eventfd};
+    use std::os::fd::AsFd;
+
+    let idle = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).expect("eventfd");
+    let ready = eventfd(1, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).expect("eventfd");
+
+    let status = poll_fds(&[idle.as_fd(), ready.as_fd()], Some(Duration::ZERO)).unwrap();
+    assert_eq!(status, vec![false, true]);
+
+    let status_idle = poll_fds(&[idle.as_fd()], Some(Duration::ZERO)).unwrap();
+    assert_eq!(status_idle, vec![false]);
+}

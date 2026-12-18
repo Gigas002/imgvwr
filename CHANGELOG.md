@@ -28,6 +28,7 @@ All notable changes to this project will be documented in this file.
 - split `imgvwr-gui-ui` into dedicated renderer crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`)
 - renamed Cargo feature `gpu-gles` to `gpu-egl` and strictly separated `wgpu/vulkan` and `wgpu/gles` backends into `vulkan/` and `egl/` modules; added `cpu-vello` (`vello_cpu 0.5`, enabled by default) and migrated `imgvwr-render-gpu` from `vello 0.12` to `vello_gpu 0.5` (direct swapchain rendering without `TextureBlitter`, GLES 3.0 compatible)
 - SHM render paths (`sw`, `vello_cpu`, GPU readback) now write directly into the free `wl_shm` buffer without per-frame `Vec` allocations or extra copies, and GPU readback reuses its `wgpu` staging buffer across same-size frames
+- moved `poll()` out of `imgvwr-wayland` into the `imgvwr::ui` frontend event loop; `WaylandContext` now exposes non-blocking `AsFd`, `prepare_read`, `dispatch_pending`, and `flush` primitives for multi-fd multiplexing
 
 #### Fixed
 

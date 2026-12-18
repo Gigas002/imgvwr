@@ -176,7 +176,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 
 #### 4. Frontend polling, async decoding & Wayland UX
 
-- [ ] 4.1 Move blocking `poll()` out of `imgvwr-wayland` into frontend `imgvwr::ui`
+- [x] 4.1 Move blocking `poll()` out of `imgvwr-wayland` into frontend `imgvwr::ui`
       (non-blocking `imgvwr-wayland` exposing `AsFd` / `prepare_read` / `dispatch_pending`).
 - [ ] 4.2 Background decode worker + bounded neighbor prefetch (`viewer.prefetch` /
       `--prefetch`, default `true`), waking the frontend poller via `eventfd`.
@@ -203,5 +203,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - 3.2: fixed premultiplied alpha in `imgvwr-render::mip::halve`, `imgvwr-render-sw` resampling/compositing, and `imgvwr-render-gpu::readback` (verified all three regression tests failed before the fix); added unified `window.background` / `--background` (default `#000000`, supporting `#RRGGBB`, `#RRGGBBAA`, `transparent`) across all paths; all gates and `stress.sh 20` pass.
 - 3.3: switched SHM rendering to zero-copy `Window::present_with` / `WaylandContext::commit_frame_with` + `render_into(&mut [u8])` and reused `wgpu` readback staging buffer across same-size frames; `scripts/measure.py` (10 runs, 60 panning frames at 1920×1080 on 24 MP): 442.95 ms → 361.48 ms median (-18.4 %). All gates pass.
 - 3.4: benchmarked `vello 0.12` vs `vello_gpu 0.5` (-16.5% to -17.0% on 24 MP, -106 to -391 MB RSS) and `sw` vs `vello_cpu 0.5` (-40.2% to -86.7% wall time, -78 MB RSS zoomed-out after lazy level-0 cache fix); migrated `imgvwr-render-gpu` to `vello_gpu 0.5` (direct swapchain rendering without `TextureBlitter`, GLES 3.0 compatible), added `cpu-vello` to `imgvwr` default features, and added runtime `window.renderer` / `--renderer` (`auto | sw | vello-cpu | vulkan | egl`). All gates, `cargo deny check`, and `stress.sh 20` pass.
+- 4.1: moved `rustix::event::poll` out of `imgvwr-wayland` into frontend `imgvwr::ui`; `WaylandContext` now exposes non-blocking `AsFd`, `flush`, `prepare_read` (`ReadGuard`), and `dispatch_pending` (dropping `event`/`time` features from `imgvwr-wayland`), while `imgvwr::ui` owns multi-fd polling (`poll_fds` / `poll_wayland`). All gates and `stress.sh 20` pass.
 
 

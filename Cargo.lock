@@ -927,6 +927,7 @@ dependencies = [
  "imgvwr-render-vello-cpu",
  "imgvwr-wayland",
  "libimgvwr",
+ "rustix",
  "serde",
  "serde_ignored",
  "tempfile",

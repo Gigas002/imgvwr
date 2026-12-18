@@ -10,7 +10,7 @@ May depend on: no workspace crate; restricted libraries: `wayland-client`,
 
 | Module | What |
 | ------ | ---- |
-| (root) | `WaylandContext`: connect, dispatch with a timeout, commit a frame, set the title; `InputEvent` |
+| (root) | `WaylandContext`: connect, non-blocking `AsFd`/`prepare_read`/`dispatch_pending`/`flush`, commit a frame, set the title; `InputEvent` |
 | `keys` | Key names (`"bracketleft"`, `"["`) to the keysyms `InputEvent::Key` carries |
 | `keyboard` | The compositor's keymap; key presses to keysyms |
 | `shm` | A shared-memory pool on a `memfd` |

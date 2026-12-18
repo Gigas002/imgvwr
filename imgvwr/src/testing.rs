@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io;
+use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -150,7 +151,7 @@ impl<'a> FakeWindow<'a> {
 }
 
 impl Window for FakeWindow<'_> {
-    fn dispatch(&mut self, timeout: Option<Duration>) -> io::Result<()> {
+    fn wait(&mut self, timeout: Option<Duration>, _extra_fds: &[BorrowedFd<'_>]) -> io::Result<()> {
         self.timeouts.push(timeout);
         match self.steps.pop_front() {
             Some(Step::Input(events)) => self.events.extend(events),
