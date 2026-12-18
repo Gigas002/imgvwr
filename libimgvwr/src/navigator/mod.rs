@@ -8,6 +8,8 @@
 mod tests;
 
 use std::{
+    cmp::Ordering,
+    ffi::OsStr,
     io,
     path::{Path, PathBuf},
 };
@@ -47,7 +49,9 @@ impl Navigator {
             Some(i) => i,
             None => {
                 let file = dir.join(name);
-                let i = paths.partition_point(|q| q.file_name() < Some(name));
+                let i = paths.partition_point(|q| {
+                    natural_cmp_opt(q.file_name(), Some(name)) == Ordering::Less
+                });
                 paths.insert(i, file);
                 i
             }
@@ -138,7 +142,7 @@ fn parent_dir(p: &Path) -> &Path {
     }
 }
 
-/// Supported images in `dir`, sorted by file name.
+/// Supported images in `dir`, sorted naturally by file name.
 fn scan_dir(dir: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| with_path(dir, e))?
@@ -146,8 +150,64 @@ fn scan_dir(dir: &Path) -> io::Result<Vec<PathBuf>> {
         .map(|e| e.path())
         .filter(|p| is_supported(p))
         .collect();
-    paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    paths.sort_by(|a, b| natural_cmp_opt(a.file_name(), b.file_name()));
     Ok(paths)
+}
+
+fn natural_cmp_opt(a: Option<&OsStr>, b: Option<&OsStr>) -> Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => natural_cmp(a, b),
+        (a, b) => a.cmp(&b),
+    }
+}
+
+/// Natural filename comparison: ASCII digit runs compare numerically without
+/// overflowing on arbitrary lengths, non-digit ASCII compares case-insensitively,
+/// and ties break deterministically by raw byte order (`A.png` before `a.png`,
+/// `img01.png` before `img1.png`).
+pub fn natural_cmp(a: &OsStr, b: &OsStr) -> Ordering {
+    let ab = a.as_encoded_bytes();
+    let bb = b.as_encoded_bytes();
+    let (mut i, mut j) = (0, 0);
+
+    while i < ab.len() && j < bb.len() {
+        if ab[i].is_ascii_digit() && bb[j].is_ascii_digit() {
+            let a_start = i;
+            while i < ab.len() && ab[i].is_ascii_digit() {
+                i += 1;
+            }
+            let b_start = j;
+            while j < bb.len() && bb[j].is_ascii_digit() {
+                j += 1;
+            }
+            let a_sig = trim_leading_zeros(&ab[a_start..i]);
+            let b_sig = trim_leading_zeros(&bb[b_start..j]);
+            match a_sig.len().cmp(&b_sig.len()).then_with(|| a_sig.cmp(b_sig)) {
+                Ordering::Equal => {}
+                ord => return ord,
+            }
+        } else {
+            let ca = ab[i].to_ascii_lowercase();
+            let cb = bb[j].to_ascii_lowercase();
+            match ca.cmp(&cb) {
+                Ordering::Equal => {
+                    i += 1;
+                    j += 1;
+                }
+                ord => return ord,
+            }
+        }
+    }
+
+    (ab.len() - i).cmp(&(bb.len() - j)).then_with(|| ab.cmp(bb))
+}
+
+fn trim_leading_zeros(digits: &[u8]) -> &[u8] {
+    let first_nonzero = digits
+        .iter()
+        .position(|&b| b != b'0')
+        .unwrap_or(digits.len());
+    &digits[first_nonzero..]
 }
 
 fn is_supported(path: &Path) -> bool {

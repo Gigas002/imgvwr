@@ -153,7 +153,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 
 #### 2. Core library (`libimgvwr`) & codecs
 
-- [ ] 2.1 Zero-dependency case-insensitive natural sort in `libimgvwr::navigator`.
+- [x] 2.1 Zero-dependency case-insensitive natural sort in `libimgvwr::navigator`.
 - [ ] 2.2 Automatic EXIF/container orientation in `libimgvwr::loader`.
 - [ ] 2.3 Replace `dav1d` + `mp4parse` with pure-Rust `zenavif 0.2` for `avif` and `avif-anim`.
 - [ ] 2.4 Headless viewer session (`libimgvwr::session`) owning media loading, animation
@@ -194,5 +194,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
       `scripts/coverage.sh`, and release binary smoke checks.
 
 ### Rework Progress
+
+- 2.1: zero-dependency case-insensitive ASCII natural sort (`natural_cmp`) in `libimgvwr::navigator` with deterministic byte-order tiebreaker; verified strict total order over 8000 triples, all gates and `stress.sh 20` pass.
 
 

@@ -169,3 +169,72 @@ fn a_missing_file_is_an_error_naming_it() {
         assert!(err.to_string().contains("typo.png"), "{err}");
     }
 }
+
+#[test]
+fn natural_sort_orders_numbers_and_case() {
+    let mut names = [
+        "img10.png",
+        "IMG2.png",
+        "img1.png",
+        "img20.png",
+        "img01.png",
+        "a.png",
+        "A.png",
+        "img99999999999999999999999999999999999999999.png",
+        "img100000000000000000000000000000000000000000.png",
+    ];
+    names.sort_by(|a, b| natural_cmp(OsStr::new(a), OsStr::new(b)));
+    assert_eq!(
+        names,
+        [
+            "A.png",
+            "a.png",
+            "img01.png",
+            "img1.png",
+            "IMG2.png",
+            "img10.png",
+            "img20.png",
+            "img99999999999999999999999999999999999999999.png",
+            "img100000000000000000000000000000000000000000.png",
+        ]
+    );
+}
+
+#[test]
+fn natural_sort_is_a_strict_total_order() {
+    let corpus = [
+        "", "0", "00", "01", "1", "0a", "1a", "10", "a", "A", "a0", "a00", "a01", "A1", "a1", "a2",
+        "A10", "a_1", "/", ":",
+    ];
+    for a in corpus {
+        assert_eq!(natural_cmp(OsStr::new(a), OsStr::new(a)), Ordering::Equal);
+        for b in corpus {
+            let fwd = natural_cmp(OsStr::new(a), OsStr::new(b));
+            let rev = natural_cmp(OsStr::new(b), OsStr::new(a));
+            assert_eq!(fwd, rev.reverse(), "antisymmetry failed for {a:?} vs {b:?}");
+            for c in corpus {
+                let b_to_c = natural_cmp(OsStr::new(b), OsStr::new(c));
+                let a_to_c = natural_cmp(OsStr::new(a), OsStr::new(c));
+                if fwd == Ordering::Less && b_to_c == Ordering::Less {
+                    assert_eq!(
+                        a_to_c,
+                        Ordering::Less,
+                        "transitivity failed for {a:?} < {b:?} < {c:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn scan_dir_and_explicit_file_use_natural_order() {
+    let dir = tempdir().unwrap();
+    make_png_files(dir.path(), &["img10.png", "IMG2.png", "img1.png"]);
+    make_files(dir.path(), &["img3.bmp"]);
+    let nav = Navigator::from_path(&dir.path().join("img3.bmp")).unwrap();
+    let names: Vec<_> = nav.paths.iter().map(|p| p.file_name().unwrap()).collect();
+    assert_eq!(names, ["img1.png", "IMG2.png", "img3.bmp", "img10.png"]);
+    assert_eq!(nav.current().file_name().unwrap(), "img3.bmp");
+}
