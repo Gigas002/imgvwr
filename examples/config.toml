@@ -38,10 +38,11 @@ scale_step = 0.08
 #   triangle    — bilinear, good balance of speed and quality
 #   catmull_rom — bicubic, sharper than triangle
 #   gaussian    — soft/blurry, rarely preferred
-#   lanczos3    — best quality, slowest on the CPU renderer
-# The GPU renderers sample with vello, which offers nearest, bilinear and
+#   lanczos3    — best quality, slowest on the software ("sw") renderer
+# The vello_cpu and GPU (vello_gpu) renderers offer nearest, bilinear and
 # bicubic: "nearest" stays nearest, "triangle" and "gaussian" are bilinear,
-# "catmull_rom" and "lanczos3" bicubic.
+# "catmull_rom" and "lanczos3" bicubic. The pure-Rust "sw" renderer implements
+# all five kernels directly.
 filter_method = "nearest"
 
 # Speculatively decode the previous and next images on a background thread

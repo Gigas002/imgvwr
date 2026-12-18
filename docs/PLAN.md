@@ -188,9 +188,9 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 
 #### 5. Docs, verification & final audit
 
-- [ ] 5.1 Sync README, `examples/config.toml`, `CHANGELOG.md`, `docs/DECISIONS.md`, and
+- [x] 5.1 Sync README, `examples/config.toml`, `CHANGELOG.md`, `docs/DECISIONS.md`, and
       CI workflows; grep repo for stale references.
-- [ ] 5.2 Run full `scripts/gates.sh` (all 3 levels), `cargo deny check`, `scripts/stress.sh 20`,
+- [x] 5.2 Run full `scripts/gates.sh` (all 3 levels), `cargo deny check`, `scripts/stress.sh 20`,
       `scripts/coverage.sh`, and release binary smoke checks.
 
 ### Rework Progress
@@ -208,5 +208,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - 4.3: added HiDPI scaling in `imgvwr-wayland` via `wp_fractional_scale_v1` + `wp_viewporter` (with `wl_surface.preferred_buffer_scale` + `set_buffer_scale` integer fallback), rendering buffers/swapchain at native physical pixels and scaling pointer coordinates/deltas so `scale = 1.0` equals 1 image pixel per physical display pixel. All gates and `stress.sh 20` pass.
 - 4.4: added client-side Wayland key repeat (`wl_keyboard.repeat_info`, `wl_keyboard.leave`, `xkb_keymap_key_repeats`) via clock-injected `RepeatTracker` in `imgvwr-wayland` and integrated repeat timers into `imgvwr::ui::run`; repeats navigation and rotation while blocking repeated `Delete` and `Quit`. All gates and `stress.sh 20` pass.
 - 4.5: added `wp_cursor_shape_v1` support in `imgvwr-wayland` (`Default` normally, `Grabbing` while left-button dragging, using the `wl_pointer.enter` serial; no-op when unsupported). All gates and `stress.sh 20` pass.
+- 5.1–5.2: synced README, `examples/config.toml`, `CHANGELOG.md`, and crate READMEs; verified zero stale references, all quality gates (minimal/default/full), `cargo deny check`, `stress.sh 20`, `coverage.sh`, and release binary smoke checks.
 
 

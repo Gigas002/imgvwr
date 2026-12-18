@@ -17,11 +17,10 @@ A minimal, fast image viewer for Wayland, written in Rust.
 | Feature                      | Runtime requirement                                                  |
 | ---------------------------- | -------------------------------------------------------------------- |
 | `gpu-vulkan`                 | Vulkan-capable driver (Mesa, NVIDIA, etc.)                           |
-| `gpu-egl`                    | EGL + OpenGL ES 3.1 driver (vello needs compute shaders)             |
+| `gpu-egl`                    | EGL + OpenGL ES 3.0 driver                                           |
 | `dmabuf`                     | Compositor with `zwp_linux_dmabuf_v1` support (implies `gpu-vulkan`) |
 | `decorations`                | Compositor with `zxdg_decoration_manager_v1` support                 |
-| `jxl` / `jxl-anim`           | `libjxl`                                                             |
-| `gif` / `webp-anim` / `apng` / `avif` / `avif-anim` | pure Rust (no extra system libraries)                  |
+| `gif` / `webp-anim` / `apng` / `avif` / `avif-anim` / `jxl` / `jxl-anim` | pure Rust (no extra system libraries) |
 
 **Build-time:**
 
