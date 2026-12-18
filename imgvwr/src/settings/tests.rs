@@ -16,6 +16,23 @@ fn defaults_resolve_without_problems() {
     assert_eq!((s.min_scale, s.max_scale), (0.1, 100.0));
     assert_eq!(s.scale_step, 0.08);
     assert_eq!(s.log_level, "warn");
+    assert_eq!(s.background, renderer::Color::BLACK);
+}
+
+#[test]
+fn background_parses_and_invalid_falls_back_to_black() {
+    let (s, problems) = resolve(&["--background", "transparent"], &Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.background, renderer::Color::TRANSPARENT);
+
+    let (s, problems) = resolve(&["--background", "#1e2a3b80"], &Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.background, renderer::Color::rgba(0x1e, 0x2a, 0x3b, 0x80));
+
+    let (s, problems) = resolve(&["--background", "not-a-color"], &Config::default());
+    assert_eq!(s.background, renderer::Color::BLACK);
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("not-a-color"), "{problems:?}");
 }
 
 #[test]

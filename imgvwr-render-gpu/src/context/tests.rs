@@ -64,11 +64,47 @@ fn renders_centred_image() {
         8,
         8,
         FilterMethod::Nearest,
+        Color::BLACK,
         &mut gpu.ctx,
     );
     assert_eq!(buf.len(), 8 * 8 * 4);
     assert_eq!(argb_at(&buf, 8, 3, 3), (255, 0, 0, 255));
-    assert_eq!(argb_at(&buf, 8, 0, 0).3, 0);
+    assert_eq!(argb_at(&buf, 8, 0, 0), (0, 0, 0, 255));
+
+    let buf_transparent = render(
+        src.image(),
+        &View::default(),
+        8,
+        8,
+        FilterMethod::Nearest,
+        Color::TRANSPARENT,
+        &mut gpu.ctx,
+    );
+    assert_eq!(argb_at(&buf_transparent, 8, 0, 0), (0, 0, 0, 0));
+}
+
+#[test]
+fn renders_semi_transparent_image_premultiplied() {
+    let Some(mut gpu) = gpu() else {
+        eprintln!("no GPU adapter available, skipping");
+        return;
+    };
+    let src = Owned::solid(4, 4, [255, 0, 0, 128]);
+    let buf = render(
+        src.image(),
+        &View::default(),
+        8,
+        8,
+        FilterMethod::Nearest,
+        Color::TRANSPARENT,
+        &mut gpu.ctx,
+    );
+    let (r, g, b, a) = argb_at(&buf, 8, 3, 3);
+    assert_eq!((g, b, a), (0, 0, 128));
+    assert!(
+        (i16::from(r) - 128).abs() <= 1,
+        "expected premultiplied R≈128, got {r}"
+    );
 }
 
 #[test]
@@ -84,6 +120,7 @@ fn renders_image_larger_than_atlas() {
         16,
         8,
         FilterMethod::Nearest,
+        Color::TRANSPARENT,
         &mut gpu.ctx,
     );
     assert_eq!(argb_at(&buf, 16, 8, 3), (0, 255, 0, 255));
@@ -107,8 +144,9 @@ fn renders_minified_image() {
         32,
         32,
         FilterMethod::Lanczos3,
+        Color::BLACK,
         &mut gpu.ctx,
     );
     assert_eq!(argb_at(&buf, 32, 16, 16), (0, 0, 255, 255));
-    assert_eq!(argb_at(&buf, 32, 0, 0).3, 0);
+    assert_eq!(argb_at(&buf, 32, 0, 0), (0, 0, 0, 255));
 }

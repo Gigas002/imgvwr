@@ -105,6 +105,7 @@ default) instead of being silently ignored.
 | `--config <PATH>`                  | Load an additional config file (layered on top of system/user config)        |
 | `-d, --decorations [true\|false]`  | Override window decoration setting                                           |
 | `-a, --antialiasing [true\|false]` | Override antialiasing setting                                                |
+| `--background <COLOR>`             | Window background color (`#RRGGBB`, `#RRGGBBAA`, or `transparent`; default `#000000`) |
 | `--min-scale <FLOAT>`              | Minimum zoom factor (e.g. `0.1`)                                             |
 | `--max-scale <FLOAT>`              | Maximum zoom factor (e.g. `100.0`)                                           |
 | `--scale-step <FLOAT>`             | Zoom step per scroll notch (e.g. `0.1`)                                      |

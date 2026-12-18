@@ -10,6 +10,10 @@ decorations = false
 # scaled with "nearest" (sharp pixels, fastest).
 antialiasing = false
 
+# Window background color shown around and behind transparent images across all
+# rendering paths: "#RRGGBB", "#RRGGBBAA", or "transparent".
+background = "#000000"
+
 # ── Viewer ────────────────────────────────────────────────────────────────────
 [viewer]
 # Minimum zoom-out factor (1.0 = original size).

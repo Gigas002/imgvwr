@@ -71,10 +71,20 @@ pub(crate) fn read_texture(
         let start = (row * padded_row) as usize;
         let row_data = &raw[start..start + row_bytes as usize];
         for chunk in row_data.as_chunks::<4>().0 {
-            out.push(chunk[2]);
-            out.push(chunk[1]);
-            out.push(chunk[0]);
-            out.push(chunk[3]);
+            // vello writes straight RGBA8 into Rgba8Unorm; wl_shm ARGB8888
+            // requires premultiplied little-endian [B, G, R, A].
+            let a = chunk[3];
+            if a == 255 {
+                out.extend_from_slice(&[chunk[2], chunk[1], chunk[0], 255]);
+            } else if a == 0 {
+                out.extend_from_slice(&[0, 0, 0, 0]);
+            } else {
+                let af = u16::from(a);
+                let r = ((u16::from(chunk[0]) * af + 127) / 255) as u8;
+                let g = ((u16::from(chunk[1]) * af + 127) / 255) as u8;
+                let b = ((u16::from(chunk[2]) * af + 127) / 255) as u8;
+                out.extend_from_slice(&[b, g, r, a]);
+            }
         }
     }
     drop(raw);

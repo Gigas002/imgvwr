@@ -18,7 +18,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use imgvwr_render::FilterMethod;
+use imgvwr_render::{Color, FilterMethod};
 use imgvwr_wayland::InputEvent;
 use libimgvwr::files::Files;
 use libimgvwr::keybinds::{Key, KeybindMap};
@@ -45,6 +45,8 @@ pub struct Options {
     pub antialiasing: bool,
     /// The filter for antialiased drawing.
     pub filter: FilterMethod,
+    /// Window background color shown around and behind transparent images.
+    pub background: Color,
     /// What the configured keys do.
     pub keybind_map: KeybindMap,
     /// The previous image.

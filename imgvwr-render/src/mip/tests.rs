@@ -55,3 +55,19 @@ fn halve_keeps_hard_pixels_for_nearest() {
     assert_eq!((out.width, out.height), (1, 1));
     assert_eq!(px_at(&out, 0, 0), [0, 0, 0, 255]);
 }
+
+#[test]
+fn halve_does_not_bleed_transparent_black_into_opaque_neighbours() {
+    // Two opaque red pixels + two fully transparent black pixels.
+    // Straight averaging would darken red to 128; alpha-weighted averaging
+    // keeps straight RGB = (255, 0, 0) with alpha = 128.
+    let src: Vec<u8> = [
+        [255, 0, 0, 255],
+        [0, 0, 0, 0],
+        [255, 0, 0, 255],
+        [0, 0, 0, 0],
+    ]
+    .concat();
+    let out = halve(&src, 2, 2, FilterMethod::Triangle);
+    assert_eq!(px_at(&out, 0, 0), [255, 0, 0, 128]);
+}

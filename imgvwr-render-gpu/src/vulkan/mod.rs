@@ -55,6 +55,7 @@ pub(crate) async fn init_device_with_surface(
     surface_ptr: std::ptr::NonNull<std::ffi::c_void>,
     width: u32,
     height: u32,
+    transparent: bool,
 ) -> Result<(wgpu::Device, wgpu::Queue, SwapchainState), GpuError> {
     use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
@@ -99,6 +100,6 @@ pub(crate) async fn init_device_with_surface(
         .request_device(&wgpu::DeviceDescriptor::default())
         .await?;
 
-    let swapchain = SwapchainState::new(&adapter, &device, surface, width, height);
+    let swapchain = SwapchainState::new(&adapter, &device, surface, width, height, transparent);
     Ok((device, queue, swapchain))
 }

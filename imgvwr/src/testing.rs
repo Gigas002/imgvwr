@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use imgvwr_render::{FilterMethod, View};
+use imgvwr_render::{Color, FilterMethod, View};
 use imgvwr_wayland::InputEvent;
 use imgvwr_wayland::keys::keysym_from_str;
 use libimgvwr::clock::ManualClock;
@@ -38,6 +38,7 @@ pub fn options() -> Options {
         scale_step: 0.08,
         antialiasing: false,
         filter: FilterMethod::Lanczos3,
+        background: Color::BLACK,
         keybind_map: KeybindMap::new(k("q"), k("bracketleft"), k("bracketright"), k("Delete")),
         key_left: k("Left"),
         key_right: k("Right"),

@@ -165,7 +165,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
       `imgvwr-render-vello-cpu`, and `imgvwr-render-gpu` (with separated `vulkan/` and
       `egl/` modules, `gpu-egl` feature, and `dmabuf` swapchain in GPU crate); update
       `docs/CRATES.md`, `docs/ARCHITECTURE.md`, and CI workflows.
-- [ ] 3.2 Fix premultiplied alpha in `imgvwr-render-sw` and mip halving, and unify
+- [x] 3.2 Fix premultiplied alpha in `imgvwr-render-sw` and mip halving, and unify
       configurable background color (`window.background` / `--background`, default `#000000`)
       across all paths.
 - [ ] 3.3 Zero-copy SHM (`render_into(&mut [u8])`) + reusable GPU staging buffer, measured
@@ -200,5 +200,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - 2.3: replaced `image/avif-native` (`dav1d 0.11`), `dav1d 0.12`, `mp4parse`, and manual YUV→RGB with pure-Rust `zenavif 0.2` (`prefer_8bit`, MIAF `irot`/`imir`/EXIF orientation, streaming animation budget); dropped `libdav1d-dev` from CI and README; `cargo deny check`, all gates, and `stress.sh 20` pass.
 - 2.4: moved format-extension dispatch (`loader::load_media`), animation playback (`ImageHolder`), broken-file skipping, deletion, and repeat-safe action handling into `libimgvwr::session::Session`; `ViewerScreen` now only translates platform input and holds display options; all gates and `stress.sh 20` pass.
 - 3.1: replaced `imgvwr-gui-ui` with 4 dedicated crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`); renamed `gpu-gles` → `gpu-egl` and verified via `cargo tree` that `gpu-vulkan` compiles only `ash` and `gpu-egl` compiles only `glow`/`khronos-egl`; `7 crates follow docs/CRATES.md`, `cargo deny check`, all gates, and `stress.sh 20` (20 × 7 binaries) pass.
+- 3.2: fixed premultiplied alpha in `imgvwr-render::mip::halve`, `imgvwr-render-sw` resampling/compositing, and `imgvwr-render-gpu::readback` (verified all three regression tests failed before the fix); added unified `window.background` / `--background` (default `#000000`, supporting `#RRGGBB`, `#RRGGBBAA`, `transparent`) across all paths; all gates and `stress.sh 20` pass.
 
 

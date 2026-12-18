@@ -49,6 +49,7 @@ fn reference_render(
     dst_w: u32,
     dst_h: u32,
     filter: FilterMethod,
+    background: Color,
 ) -> Vec<u8> {
     let scaled_w = ((src.width as f32) * viewport.scale).max(1.0) as u32;
     let scaled_h = ((src.height as f32) * viewport.scale).max(1.0) as u32;
@@ -62,7 +63,11 @@ fn reference_render(
     let rotated = rotate(scaled, viewport.rotation);
     let blit_x = (dst_w as i32 / 2) - (rotated.width as i32 / 2) + viewport.offset.0 as i32;
     let blit_y = (dst_h as i32 / 2) - (rotated.height as i32 / 2) + viewport.offset.1 as i32;
+    let bg = background.to_premul_bgra8();
     let mut buf = vec![0u8; (dst_w * dst_h * 4) as usize];
+    for px in buf.as_chunks_mut::<4>().0 {
+        px.copy_from_slice(&bg);
+    }
     for sy in 0..rotated.height {
         for sx in 0..rotated.width {
             let (dx, dy) = (blit_x + sx as i32, blit_y + sy as i32);
@@ -70,11 +75,9 @@ fn reference_render(
                 continue;
             }
             let s = (sy * rotated.width + sx) as usize * 4;
-            let [r, g, b, a] = rotated.data[s..s + 4] else {
-                unreachable!()
-            };
+            let px: [u8; 4] = rotated.data[s..s + 4].try_into().unwrap();
             let i = (dy as u32 * dst_w + dx as u32) as usize * 4;
-            buf[i..i + 4].copy_from_slice(&[b, g, r, a]);
+            buf[i..i + 4].copy_from_slice(&composite_over_bgra(px, bg));
         }
     }
     buf
@@ -142,8 +145,8 @@ fn matches_full_resize_for_every_view() {
                         offset,
                         rotation,
                     };
-                    let got = renderer.render(src.image(), &vp, 64, 48, filter);
-                    let want = reference_render(&src, &vp, 64, 48, filter);
+                    let got = renderer.render(src.image(), &vp, 64, 48, filter, Color::BLACK);
+                    let want = reference_render(&src, &vp, 64, 48, filter, Color::BLACK);
                     assert!(
                         got == want,
                         "scale {scale} rotation {rotation} offset {offset:?} {filter:?}"
@@ -162,7 +165,14 @@ fn deep_zoom_does_not_allocate_the_whole_scaled_image() {
         offset: (0.0, 0.0),
         rotation: 90,
     };
-    let buf = render(src.image(), &vp, 320, 200, FilterMethod::Lanczos3);
+    let buf = render(
+        src.image(),
+        &vp,
+        320,
+        200,
+        FilterMethod::Lanczos3,
+        Color::BLACK,
+    );
     assert_eq!(argb_at(&buf, 320, 160, 100), (10, 200, 30, 255));
     assert_eq!(argb_at(&buf, 320, 0, 0), (10, 200, 30, 255));
 }
@@ -176,13 +186,27 @@ fn panning_reuses_the_zoomed_out_image() {
         offset: (0.0, 0.0),
         rotation: 0,
     };
-    let first = renderer.render(src.image(), &vp, 100, 80, FilterMethod::Triangle);
+    let first = renderer.render(
+        src.image(),
+        &vp,
+        100,
+        80,
+        FilterMethod::Triangle,
+        Color::BLACK,
+    );
     vp.offset = (vp.offset.0 + 7.0, vp.offset.1 - 3.0);
-    let panned = renderer.render(src.image(), &vp, 100, 80, FilterMethod::Triangle);
+    let panned = renderer.render(
+        src.image(),
+        &vp,
+        100,
+        80,
+        FilterMethod::Triangle,
+        Color::BLACK,
+    );
     assert_ne!(first, panned);
     assert_eq!(
         panned,
-        reference_render(&src, &vp, 100, 80, FilterMethod::Triangle)
+        reference_render(&src, &vp, 100, 80, FilterMethod::Triangle, Color::BLACK)
     );
 }
 
@@ -190,7 +214,7 @@ fn panning_reuses_the_zoomed_out_image() {
 fn centre_pixels_are_red_argb() {
     let src = red_4x4();
     let vp = View::default();
-    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest);
+    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest, Color::BLACK);
     for y in 2..6 {
         for x in 2..6 {
             assert_eq!(argb_at(&buf, 8, x, y), (255, 0, 0, 255));
@@ -199,19 +223,31 @@ fn centre_pixels_are_red_argb() {
 }
 
 #[test]
-fn corners_are_transparent_before_bg_step() {
+fn corners_match_configured_background() {
     let src = red_4x4();
     let vp = View::default();
-    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest);
+    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest, Color::BLACK);
     for (x, y) in [(0, 0), (7, 0), (0, 7), (7, 7)] {
-        assert_eq!(argb_at(&buf, 8, x, y), (0, 0, 0, 0));
+        assert_eq!(argb_at(&buf, 8, x, y), (0, 0, 0, 255));
     }
+
+    let bg = Color::rgba(0x10, 0x20, 0x30, 0x80);
+    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest, bg);
+    let [b, g, r, a] = bg.to_premul_bgra8();
+    assert_eq!(argb_at(&buf, 8, 0, 0), (r, g, b, a));
 }
 
 #[test]
 fn output_buffer_size_matches_dst() {
     let src = red_4x4();
-    let buf = render(src.image(), &View::default(), 16, 12, FilterMethod::Nearest);
+    let buf = render(
+        src.image(),
+        &View::default(),
+        16,
+        12,
+        FilterMethod::Nearest,
+        Color::BLACK,
+    );
     assert_eq!(buf.len(), 16 * 12 * 4);
 }
 
@@ -222,6 +258,44 @@ fn rotation_90_swaps_dimensions() {
         rotation: 90,
         ..View::default()
     };
-    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest);
+    let buf = render(src.image(), &vp, 8, 8, FilterMethod::Nearest, Color::BLACK);
     assert_eq!(buf.len(), 8 * 8 * 4);
+}
+
+#[test]
+fn semi_transparent_pixels_are_premultiplied_for_wayland_shm() {
+    let src = Owned::solid(4, 4, [255, 0, 0, 128]);
+    let buf = render(
+        src.image(),
+        &View::default(),
+        8,
+        8,
+        FilterMethod::Nearest,
+        Color::TRANSPARENT,
+    );
+    let (r, g, b, a) = argb_at(&buf, 8, 3, 3);
+    // wl_shm::Format::Argb8888 requires premultiplied channels (R,G,B <= A).
+    assert_eq!((g, b, a), (0, 0, 128));
+    assert!(
+        (i16::from(r) - 128).abs() <= 1,
+        "expected premultiplied R≈128, got {r}"
+    );
+}
+
+#[test]
+fn semi_transparent_pixels_composite_over_opaque_background() {
+    let src = Owned::solid(4, 4, [255, 0, 0, 128]);
+    let bg = Color::rgba(0, 0, 255, 255);
+    let buf = render(
+        src.image(),
+        &View::default(),
+        8,
+        8,
+        FilterMethod::Nearest,
+        bg,
+    );
+    let (r, g, b, a) = argb_at(&buf, 8, 3, 3);
+    assert_eq!((g, a), (0, 255));
+    assert!((i16::from(r) - 128).abs() <= 1, "expected R≈128, got {r}");
+    assert!((i16::from(b) - 127).abs() <= 1, "expected B≈127, got {b}");
 }

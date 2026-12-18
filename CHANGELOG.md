@@ -18,10 +18,18 @@ All notable changes to this project will be documented in this file.
 
 ### imgvwr
 
+#### Added
+
+- configurable `window.background` / `--background` color (`#RRGGBB`, `#RRGGBBAA`, or `transparent`; default `#000000`) unified across software, `vello_cpu`, GPU SHM readback, and Vulkan `dmabuf` swapchain paths
+
 #### Changed
 
 - split `imgvwr-gui-ui` into dedicated renderer crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`)
 - renamed Cargo feature `gpu-gles` to `gpu-egl` and strictly separated `wgpu/vulkan` and `wgpu/gles` backends into `vulkan/` and `egl/` modules; added optional `cpu-vello` feature (`vello_cpu`)
+
+#### Fixed
+
+- semi-transparent images now use premultiplied alpha in software resampling, mip-level halving, and Wayland `wl_shm` output (both CPU and GPU readback)
 
 ## [1.2.0] - 2026-12-08
 

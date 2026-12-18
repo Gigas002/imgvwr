@@ -32,7 +32,14 @@ struct SwShm(SwRenderer);
 impl Renderer for SwShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels = self.0.render(frame.image, &frame.view, w, h, frame.filter);
+        let pixels = self.0.render(
+            frame.image,
+            &frame.view,
+            w,
+            h,
+            frame.filter,
+            frame.background,
+        );
         window.present(&pixels, w, h)
     }
 }
@@ -57,7 +64,7 @@ impl Renderer for VelloCpuShm {
             w,
             h,
             frame.filter,
-            imgvwr_render::Color::TRANSPARENT,
+            frame.background,
         );
         window.present(&pixels, w, h)
     }
@@ -77,8 +84,15 @@ struct GpuShm(GpuContext);
 impl Renderer for GpuShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels =
-            imgvwr_render_gpu::render(frame.image, &frame.view, w, h, frame.filter, &mut self.0);
+        let pixels = imgvwr_render_gpu::render(
+            frame.image,
+            &frame.view,
+            w,
+            h,
+            frame.filter,
+            frame.background,
+            &mut self.0,
+        );
         window.present(&pixels, w, h)
     }
 }
@@ -100,7 +114,14 @@ impl Renderer for Swapchain {
             self.size = (w, h);
         }
         self.gpu
-            .render_and_present(frame.image, &frame.view, w, h, frame.filter)
+            .render_and_present(
+                frame.image,
+                &frame.view,
+                w,
+                h,
+                frame.filter,
+                frame.background,
+            )
             .map_err(io::Error::other)
     }
 }
@@ -113,6 +134,7 @@ fn options(settings: &AppSettings) -> Options {
         scale_step: settings.scale_step,
         antialiasing: settings.antialiasing,
         filter: settings.filter,
+        background: settings.background,
         keybind_map: settings.keybind_map.clone(),
         key_left: settings.key_left,
         key_right: settings.key_right,
@@ -155,7 +177,13 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn Error>> {
     let mut renderer = {
         let (w, h) = wayland.state.window_size;
         Swapchain {
-            gpu: GpuContext::new_with_surface(wayland.display_ptr(), wayland.surface_ptr(), w, h)?,
+            gpu: GpuContext::new_with_surface(
+                wayland.display_ptr(),
+                wayland.surface_ptr(),
+                w,
+                h,
+                !settings.background.is_opaque(),
+            )?,
             size: (w, h),
         }
     };

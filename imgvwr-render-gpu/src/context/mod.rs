@@ -4,9 +4,13 @@
 #[cfg(test)]
 mod tests;
 
-use imgvwr_render::{FilterMethod, Image, View};
+use imgvwr_render::{Color, FilterMethod, Image, View};
 use vello::peniko::Color as VelloColor;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
+
+fn to_vello_color(c: Color) -> VelloColor {
+    VelloColor::from_rgba8(c.r, c.g, c.b, c.a)
+}
 
 use crate::readback::read_texture;
 use crate::scene::SourceCache;
@@ -177,10 +181,16 @@ impl GpuContext {
         surface_ptr: std::ptr::NonNull<std::ffi::c_void>,
         width: u32,
         height: u32,
+        transparent: bool,
     ) -> Result<Self, GpuError> {
-        let (device, queue, swapchain) = pollster::block_on(
-            crate::vulkan::init_device_with_surface(display_ptr, surface_ptr, width, height),
-        )?;
+        let (device, queue, swapchain) =
+            pollster::block_on(crate::vulkan::init_device_with_surface(
+                display_ptr,
+                surface_ptr,
+                width,
+                height,
+                transparent,
+            ))?;
         Self::from_device(device, queue, Some(swapchain))
     }
 
@@ -245,6 +255,7 @@ impl GpuContext {
     ///
     /// Returns [`PresentError`] on unrecoverable surface or render errors.
     #[cfg(feature = "dmabuf")]
+    #[allow(clippy::too_many_arguments)]
     pub fn render_and_present(
         &mut self,
         src: Image<'_>,
@@ -252,6 +263,7 @@ impl GpuContext {
         dst_w: u32,
         dst_h: u32,
         filter: FilterMethod,
+        background: Color,
     ) -> Result<(), PresentError> {
         let frame = {
             let (result, dims) = {
@@ -277,8 +289,15 @@ impl GpuContext {
             }
         };
 
-        self.render_to_target(src, viewport, dst_w, dst_h, filter, VelloColor::BLACK)
-            .map_err(PresentError::Render)?;
+        self.render_to_target(
+            src,
+            viewport,
+            dst_w,
+            dst_h,
+            filter,
+            to_vello_color(background),
+        )
+        .map_err(PresentError::Render)?;
         let target_view = self
             .target
             .as_ref()
@@ -301,22 +320,35 @@ impl GpuContext {
     }
 }
 
-/// Render `src` on the GPU and read back a `dst_w × dst_h` ARGB8888 pixel buffer.
+/// Render `src` over `background` on the GPU and read back a `dst_w × dst_h`
+/// premultiplied ARGB8888 pixel buffer.
 pub fn render(
     src: Image<'_>,
     viewport: &View,
     dst_w: u32,
     dst_h: u32,
     filter: FilterMethod,
+    background: Color,
     gpu: &mut GpuContext,
 ) -> Vec<u8> {
-    let rendered =
-        gpu.render_to_target(src, viewport, dst_w, dst_h, filter, VelloColor::TRANSPARENT);
+    let rendered = gpu.render_to_target(
+        src,
+        viewport,
+        dst_w,
+        dst_h,
+        filter,
+        to_vello_color(background),
+    );
     match rendered {
         Ok(()) => gpu.read_target(),
         Err(e) => {
             tracing::error!(error = %e, "vello render failed");
-            vec![0u8; (dst_w * dst_h * 4) as usize]
+            let bg = background.to_premul_bgra8();
+            let mut out = vec![0u8; (dst_w * dst_h * 4) as usize];
+            for px in out.as_chunks_mut::<4>().0 {
+                px.copy_from_slice(&bg);
+            }
+            out
         }
     }
 }

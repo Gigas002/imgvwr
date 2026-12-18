@@ -29,6 +29,10 @@ pub struct Cli {
     #[arg(short = 'a', long, num_args = 0..=1, default_missing_value = "true")]
     pub antialiasing: Option<bool>,
 
+    /// Window background color: `#RRGGBB`, `#RRGGBBAA`, or `transparent`.
+    #[arg(long, value_name = "COLOR")]
+    pub background: Option<String>,
+
     #[arg(long)]
     pub min_scale: Option<f32>,
 

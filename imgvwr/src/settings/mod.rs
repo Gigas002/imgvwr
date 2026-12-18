@@ -16,6 +16,7 @@ pub(crate) struct AppSettings {
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) decorations: bool,
     pub(crate) antialiasing: bool,
+    pub(crate) background: renderer::Color,
     pub(crate) min_scale: f32,
     pub(crate) max_scale: f32,
     pub(crate) scale_step: f32,
@@ -51,6 +52,10 @@ impl AppSettings {
             paths: cli.paths.clone(),
             decorations: cli.decorations.or(window.decorations).unwrap_or(false),
             antialiasing: cli.antialiasing.or(window.antialiasing).unwrap_or(false),
+            background: background(
+                cli.background.as_deref().or(window.background.as_deref()),
+                problems,
+            ),
             min_scale,
             max_scale,
             scale_step: scale_step(cli.scale_step.or(viewer.scale_step), problems),
@@ -105,6 +110,19 @@ fn scale_step(step: Option<f32>, problems: &mut Vec<String>) -> f32 {
             DEFAULT_SCALE_STEP
         }
         None => DEFAULT_SCALE_STEP,
+    }
+}
+
+fn background(raw: Option<&str>, problems: &mut Vec<String>) -> renderer::Color {
+    let Some(raw) = raw else {
+        return renderer::Color::BLACK;
+    };
+    match raw.parse() {
+        Ok(color) => color,
+        Err(e) => {
+            problems.push(format!("window.background: {e}; using #000000"));
+            renderer::Color::BLACK
+        }
     }
 }
 

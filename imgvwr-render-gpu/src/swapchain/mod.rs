@@ -41,6 +41,7 @@ impl SwapchainState {
         surface: wgpu::Surface<'static>,
         width: u32,
         height: u32,
+        transparent: bool,
     ) -> Self {
         let caps = surface.get_capabilities(adapter);
         let surface_format = caps
@@ -55,7 +56,31 @@ impl SwapchainState {
             })
             .unwrap_or(caps.formats[0]);
 
-        tracing::info!(format = ?surface_format, "swapchain format selected");
+        let alpha_mode = if transparent {
+            if caps
+                .alpha_modes
+                .contains(&wgpu::CompositeAlphaMode::PostMultiplied)
+            {
+                wgpu::CompositeAlphaMode::PostMultiplied
+            } else if caps
+                .alpha_modes
+                .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
+            {
+                wgpu::CompositeAlphaMode::PreMultiplied
+            } else {
+                tracing::warn!(
+                    modes = ?caps.alpha_modes,
+                    "swapchain lacks transparent alpha mode; falling back to default"
+                );
+                caps.alpha_modes[0]
+            }
+        } else if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
+            wgpu::CompositeAlphaMode::Opaque
+        } else {
+            caps.alpha_modes[0]
+        };
+
+        tracing::info!(format = ?surface_format, alpha_mode = ?alpha_mode, "swapchain configured");
 
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -65,7 +90,7 @@ impl SwapchainState {
             height,
             present_mode: wgpu::PresentMode::Fifo,
             desired_maximum_frame_latency: 2,
-            alpha_mode: caps.alpha_modes[0],
+            alpha_mode,
             view_formats: vec![],
         };
         surface.configure(device, &config);

@@ -4,7 +4,44 @@
 #[cfg(test)]
 mod tests;
 
-use imgvwr_render::{FilterMethod, Image, Pixels, View};
+use imgvwr_render::{Color, FilterMethod, Image, Pixels, View};
+
+/// Premultiply straight RGBA8 `[r, g, b, a]` into premultiplied RGBA8.
+#[inline]
+fn premultiply(px: [u8; 4]) -> [u8; 4] {
+    let a = u16::from(px[3]);
+    if a == 255 {
+        px
+    } else if a == 0 {
+        [0, 0, 0, 0]
+    } else {
+        [
+            ((u16::from(px[0]) * a + 127) / 255) as u8,
+            ((u16::from(px[1]) * a + 127) / 255) as u8,
+            ((u16::from(px[2]) * a + 127) / 255) as u8,
+            px[3],
+        ]
+    }
+}
+
+/// Premultiplied RGBA8 `src` composited over premultiplied BGRA8 `bg`, written
+/// as little-endian Wayland ARGB8888 (`[B, G, R, A]`).
+#[inline]
+fn composite_over_bgra(src_premul_rgba: [u8; 4], bg_premul_bgra: [u8; 4]) -> [u8; 4] {
+    let [sr, sg, sb, sa] = src_premul_rgba;
+    if sa == 255 {
+        return [sb, sg, sr, 255];
+    }
+    if sa == 0 {
+        return bg_premul_bgra;
+    }
+    let inv = u16::from(255 - sa);
+    let b = sb.saturating_add(((u16::from(bg_premul_bgra[0]) * inv + 127) / 255) as u8);
+    let g = sg.saturating_add(((u16::from(bg_premul_bgra[1]) * inv + 127) / 255) as u8);
+    let r = sr.saturating_add(((u16::from(bg_premul_bgra[2]) * inv + 127) / 255) as u8);
+    let a = sa.saturating_add(((u16::from(bg_premul_bgra[3]) * inv + 127) / 255) as u8);
+    [b, g, r, a]
+}
 
 /// The pixel at `(x, y)` of `src`.
 fn pixel(src: Image<'_>, x: u32, y: u32) -> [u8; 4] {
@@ -12,7 +49,27 @@ fn pixel(src: Image<'_>, x: u32, y: u32) -> [u8; 4] {
     src.pixels[i..i + 4].try_into().expect("four bytes")
 }
 
-/// `region` of `src`, copied.
+/// `region` of straight-alpha `src`, copied and premultiplied.
+fn crop_premul(src: Image<'_>, region: Region) -> Pixels {
+    let stride = src.width as usize * 4;
+    let mut data = Vec::with_capacity(region.width() as usize * region.height() as usize * 4);
+    for y in region.y0..region.y1 {
+        let start = y as usize * stride + region.x0 as usize * 4;
+        for px in src.pixels[start..start + region.width() as usize * 4]
+            .as_chunks::<4>()
+            .0
+        {
+            data.extend_from_slice(&premultiply(*px));
+        }
+    }
+    Pixels {
+        width: region.width(),
+        height: region.height(),
+        data,
+    }
+}
+
+/// `region` of already-premultiplied `src`, copied verbatim.
 fn crop(src: Image<'_>, region: Region) -> Pixels {
     let stride = src.width as usize * 4;
     let mut data = Vec::with_capacity(region.width() as usize * region.height() as usize * 4);
@@ -180,8 +237,8 @@ fn taps(src_len: u32, dst_len: u32, out: std::ops::Range<u32>, filter: FilterMet
     .collect()
 }
 
-/// Pixels `region` of `src` resized to `sw × sh`, touching only the source
-/// pixels the region needs.
+/// Pixels `region` of straight-alpha `src` resized to `sw × sh` in
+/// premultiplied RGBA8, touching only the source pixels the region needs.
 pub(crate) fn resample_region(
     src: Image<'_>,
     sw: u32,
@@ -191,7 +248,7 @@ pub(crate) fn resample_region(
 ) -> Pixels {
     let (w, h) = (src.width, src.height);
     if (sw, sh) == (w, h) {
-        return crop(src, region);
+        return crop_premul(src, region);
     }
 
     let rows = taps(h, sh, region.y0..region.y1, filter);
@@ -211,9 +268,12 @@ pub(crate) fn resample_region(
             let x = cx0 + c as u32;
             for (i, wt) in t.weights.iter().enumerate() {
                 let p = pixel(src, x, t.first + i as u32);
-                for k in 0..4 {
-                    acc[k] += p[k] as f32 * wt;
-                }
+                let alpha = p[3] as f32 / 255.0;
+                let w_rgb = wt * alpha;
+                acc[0] += p[0] as f32 * w_rgb;
+                acc[1] += p[1] as f32 * w_rgb;
+                acc[2] += p[2] as f32 * w_rgb;
+                acc[3] += p[3] as f32 * wt;
             }
         }
     }
@@ -229,7 +289,17 @@ pub(crate) fn resample_region(
                     acc[k] += p[k] * wt;
                 }
             }
-            let px = acc.map(|v| v.clamp(0.0, 255.0).round() as u8);
+            let a = acc[3].clamp(0.0, 255.0).round() as u8;
+            // Ringing filters (CatmullRom/Lanczos3) can overshoot RGB slightly
+            // past alpha; clamp premultiplied RGB to [0, a] so Wayland
+            // premultiplied invariants always hold.
+            let max_rgb = f32::from(a);
+            let px = [
+                acc[0].clamp(0.0, max_rgb).round() as u8,
+                acc[1].clamp(0.0, max_rgb).round() as u8,
+                acc[2].clamp(0.0, max_rgb).round() as u8,
+                a,
+            ];
             out.put(c as u32, r as u32, px);
         }
     }
@@ -289,18 +359,34 @@ impl SwRenderer {
         crop(scaled.as_image(), region)
     }
 
-    /// Render `src` into a `dst_w × dst_h` ARGB8888 buffer.
-    pub fn render(
+    /// Render `src` over `background` directly into `dst` (Wayland premultiplied
+    /// ARGB8888, `dst_w × dst_h × 4` bytes).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `dst.len() != dst_w as usize * dst_h as usize * 4`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_into(
         &mut self,
         src: Image<'_>,
         viewport: &View,
         dst_w: u32,
         dst_h: u32,
         filter: FilterMethod,
-    ) -> Vec<u8> {
-        let mut buf = vec![0u8; dst_w as usize * dst_h as usize * 4];
-        if src.width == 0 || src.height == 0 {
-            return buf;
+        background: Color,
+        dst: &mut [u8],
+    ) {
+        assert_eq!(
+            dst.len(),
+            dst_w as usize * dst_h as usize * 4,
+            "destination slice length must match dst_w * dst_h * 4"
+        );
+        let bg = background.to_premul_bgra8();
+        for px in dst.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&bg);
+        }
+        if src.width == 0 || src.height == 0 || dst_w == 0 || dst_h == 0 {
+            return;
         }
 
         let (sw, sh) = scaled_size(src.width, src.height, viewport.scale);
@@ -311,15 +397,15 @@ impl SwRenderer {
         let blit_x = (dst_w as i64 / 2) - (rot_w as i64 / 2) + viewport.offset.0 as i64;
         let blit_y = (dst_h as i64 / 2) - (rot_h as i64 / 2) + viewport.offset.1 as i64;
 
-        let clip = |blit: i64, len: u32, dst: u32| {
+        let clip = |blit: i64, len: u32, dst_len: u32| {
             let start = (-blit).clamp(0, len as i64) as u32;
-            let end = (dst as i64 - blit).clamp(0, len as i64) as u32;
+            let end = (dst_len as i64 - blit).clamp(0, len as i64) as u32;
             (start, end)
         };
         let (rx0, rx1) = clip(blit_x, rot_w, dst_w);
         let (ry0, ry1) = clip(blit_y, rot_h, dst_h);
         if rx1 <= rx0 || ry1 <= ry0 {
-            return buf;
+            return;
         }
         let visible = Region {
             x0: rx0,
@@ -341,16 +427,31 @@ impl SwRenderer {
             .enumerate()
         {
             let start = ((top + row) * dst_w as usize + left) * 4;
-            let dst = &mut buf[start..start + line.len()];
-            for (out, [r, g, b, a]) in dst
+            let dst_row = &mut dst[start..start + line.len()];
+            for (out, src_px) in dst_row
                 .as_chunks_mut::<4>()
                 .0
                 .iter_mut()
                 .zip(line.as_chunks::<4>().0)
             {
-                out.copy_from_slice(&[*b, *g, *r, *a]);
+                out.copy_from_slice(&composite_over_bgra(*src_px, bg));
             }
         }
+    }
+
+    /// Render `src` over `background` into a newly allocated `dst_w × dst_h`
+    /// premultiplied ARGB8888 buffer.
+    pub fn render(
+        &mut self,
+        src: Image<'_>,
+        viewport: &View,
+        dst_w: u32,
+        dst_h: u32,
+        filter: FilterMethod,
+        background: Color,
+    ) -> Vec<u8> {
+        let mut buf = vec![0u8; dst_w as usize * dst_h as usize * 4];
+        self.render_into(src, viewport, dst_w, dst_h, filter, background, &mut buf);
         buf
     }
 }
@@ -362,6 +463,7 @@ pub fn render(
     dst_w: u32,
     dst_h: u32,
     filter: FilterMethod,
+    background: Color,
 ) -> Vec<u8> {
-    SwRenderer::new().render(src, viewport, dst_w, dst_h, filter)
+    SwRenderer::new().render(src, viewport, dst_w, dst_h, filter, background)
 }

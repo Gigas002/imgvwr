@@ -129,6 +129,7 @@ impl Config {
             window: merge_section(base.window, overlay.window, |b, o| Window {
                 decorations: o.decorations.or(b.decorations),
                 antialiasing: o.antialiasing.or(b.antialiasing),
+                background: o.background.or(b.background),
             }),
             viewer: merge_section(base.viewer, overlay.viewer, |b, o| Viewer {
                 min_scale: o.min_scale.or(b.min_scale),
@@ -181,6 +182,7 @@ fn merge_section<T, F: FnOnce(T, T) -> T>(base: Option<T>, overlay: Option<T>, f
 pub struct Window {
     pub decorations: Option<bool>,
     pub antialiasing: Option<bool>,
+    pub background: Option<String>,
 }
 
 impl Default for Window {
@@ -188,6 +190,7 @@ impl Default for Window {
         Window {
             decorations: Some(false),
             antialiasing: Some(false),
+            background: Some("#000000".to_string()),
         }
     }
 }

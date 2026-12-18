@@ -80,16 +80,27 @@ pub fn halve(src: &[u8], width: u32, height: u32, filter: FilterMethod) -> Pixel
         let r1 = &src[(2 * y + 1).min(h - 1) * stride..][..stride];
         for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x0, x1) = ((2 * x).min(w - 1) * 4, (2 * x + 1).min(w - 1) * 4);
-            for c in 0..4 {
-                px[c] = if filter == FilterMethod::Nearest {
-                    r0[x0 + c]
+            if filter == FilterMethod::Nearest {
+                px.copy_from_slice(&r0[x0..x0 + 4]);
+            } else {
+                let a0 = u32::from(r0[x0 + 3]);
+                let a1 = u32::from(r0[x1 + 3]);
+                let a2 = u32::from(r1[x0 + 3]);
+                let a3 = u32::from(r1[x1 + 3]);
+                let a_sum = a0 + a1 + a2 + a3;
+                if let Some(denom) = std::num::NonZeroU32::new(a_sum) {
+                    let half = a_sum / 2;
+                    for c in 0..3 {
+                        let sum = u32::from(r0[x0 + c]) * a0
+                            + u32::from(r0[x1 + c]) * a1
+                            + u32::from(r1[x0 + c]) * a2
+                            + u32::from(r1[x1 + c]) * a3;
+                        px[c] = ((sum + half) / denom).min(255) as u8;
+                    }
+                    px[3] = ((a_sum + 2) / 4) as u8;
                 } else {
-                    let sum = u16::from(r0[x0 + c])
-                        + u16::from(r0[x1 + c])
-                        + u16::from(r1[x0 + c])
-                        + u16::from(r1[x1 + c]);
-                    ((sum + 2) / 4) as u8
-                };
+                    *px = [0, 0, 0, 0];
+                }
             }
         }
     }
