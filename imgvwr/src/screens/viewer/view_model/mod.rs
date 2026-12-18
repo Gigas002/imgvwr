@@ -2,7 +2,7 @@
 //! the filter, and the window's size. The screen must be fitted to the window first
 //! ([`super::ViewerScreen::fit`]).
 
-use imgvwr_gui_ui::{FilterMethod, Image, View};
+use imgvwr_render::{FilterMethod, Image, View};
 
 use super::ViewerScreen;
 

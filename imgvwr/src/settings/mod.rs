@@ -3,7 +3,7 @@ mod tests;
 
 use std::path::PathBuf;
 
-use imgvwr_gui_ui as renderer;
+use imgvwr_render as renderer;
 use imgvwr_wayland::keys::keysym_from_str;
 use libimgvwr::keybinds::{Key, KeybindMap};
 

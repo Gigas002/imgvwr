@@ -1,4 +1,4 @@
-use imgvwr_gui_ui::{FilterMethod, Image, View};
+use imgvwr_render::{FilterMethod, Image, View};
 use libimgvwr::clock::ManualClock;
 
 use super::*;

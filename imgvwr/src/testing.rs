@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use imgvwr_gui_ui::{FilterMethod, View};
+use imgvwr_render::{FilterMethod, View};
 use imgvwr_wayland::InputEvent;
 use imgvwr_wayland::keys::keysym_from_str;
 use libimgvwr::clock::ManualClock;

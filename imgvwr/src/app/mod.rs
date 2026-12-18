@@ -4,8 +4,15 @@
 use std::error::Error;
 use std::io;
 
-#[cfg(any(feature = "gpu-vulkan", feature = "gpu-gles"))]
-use imgvwr_gui_ui::renderer::gpu::GpuContext;
+#[cfg(any(feature = "gpu-vulkan", feature = "gpu-egl"))]
+use imgvwr_render_gpu::GpuContext;
+#[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-egl", feature = "cpu-vello")))]
+use imgvwr_render_sw::SwRenderer;
+#[cfg(all(
+    feature = "cpu-vello",
+    not(any(feature = "gpu-vulkan", feature = "gpu-egl"))
+))]
+use imgvwr_render_vello_cpu::VelloCpuRenderer;
 use imgvwr_wayland::WaylandContext;
 use libimgvwr::clock::{Clock, SystemClock};
 use libimgvwr::files::RealFiles;
@@ -17,41 +24,61 @@ use crate::screens::viewer::{Options, ViewerScreen};
 use crate::settings::AppSettings;
 use crate::ui::{self, Ports, Renderer, Window};
 
-/// Draws on the CPU and commits to shared memory.
-#[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-gles")))]
-struct CpuShm;
+/// Draws with the pure-Rust software rasterizer and commits to shared memory.
+#[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-egl", feature = "cpu-vello")))]
+struct SwShm(SwRenderer);
 
-#[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-gles")))]
-impl Renderer for CpuShm {
+#[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-egl", feature = "cpu-vello")))]
+impl Renderer for SwShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels = imgvwr_gui_ui::renderer::render(frame.image, &frame.view, w, h, frame.filter);
+        let pixels = self.0.render(frame.image, &frame.view, w, h, frame.filter);
+        window.present(&pixels, w, h)
+    }
+}
+
+/// Draws on the CPU with `vello_cpu` and commits to shared memory.
+#[cfg(all(
+    feature = "cpu-vello",
+    not(any(feature = "gpu-vulkan", feature = "gpu-egl"))
+))]
+struct VelloCpuShm(VelloCpuRenderer);
+
+#[cfg(all(
+    feature = "cpu-vello",
+    not(any(feature = "gpu-vulkan", feature = "gpu-egl"))
+))]
+impl Renderer for VelloCpuShm {
+    fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
+        let (w, h) = frame.size;
+        let pixels = self.0.render(
+            frame.image,
+            &frame.view,
+            w,
+            h,
+            frame.filter,
+            imgvwr_render::Color::TRANSPARENT,
+        );
         window.present(&pixels, w, h)
     }
 }
 
 /// Draws on the GPU, reads the frame back and commits it to shared memory.
 #[cfg(all(
-    any(feature = "gpu-vulkan", feature = "gpu-gles"),
+    any(feature = "gpu-vulkan", feature = "gpu-egl"),
     not(feature = "dmabuf")
 ))]
 struct GpuShm(GpuContext);
 
 #[cfg(all(
-    any(feature = "gpu-vulkan", feature = "gpu-gles"),
+    any(feature = "gpu-vulkan", feature = "gpu-egl"),
     not(feature = "dmabuf")
 ))]
 impl Renderer for GpuShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels = imgvwr_gui_ui::renderer::render(
-            frame.image,
-            &frame.view,
-            w,
-            h,
-            frame.filter,
-            &mut self.0,
-        );
+        let pixels =
+            imgvwr_render_gpu::render(frame.image, &frame.view, w, h, frame.filter, &mut self.0);
         window.present(&pixels, w, h)
     }
 }
@@ -110,7 +137,7 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn Error>> {
     );
 
     #[cfg(all(
-        any(feature = "gpu-vulkan", feature = "gpu-gles"),
+        any(feature = "gpu-vulkan", feature = "gpu-egl"),
         not(feature = "dmabuf")
     ))]
     let gpu_ctx = GpuContext::new()?;
@@ -133,12 +160,17 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn Error>> {
         }
     };
     #[cfg(all(
-        any(feature = "gpu-vulkan", feature = "gpu-gles"),
+        any(feature = "gpu-vulkan", feature = "gpu-egl"),
         not(feature = "dmabuf")
     ))]
     let mut renderer = GpuShm(gpu_ctx);
-    #[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-gles")))]
-    let mut renderer = CpuShm;
+    #[cfg(all(
+        feature = "cpu-vello",
+        not(any(feature = "gpu-vulkan", feature = "gpu-egl"))
+    ))]
+    let mut renderer = VelloCpuShm(VelloCpuRenderer::new());
+    #[cfg(not(any(feature = "gpu-vulkan", feature = "gpu-egl", feature = "cpu-vello")))]
+    let mut renderer = SwShm(SwRenderer::new());
 
     ui::run(
         &mut screen,

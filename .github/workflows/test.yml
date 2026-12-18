@@ -39,9 +39,18 @@ jobs:
       - name: Generate coverage report (imgvwr-wayland)
         run: |
           cargo llvm-cov --all-features -p imgvwr-wayland --lcov --output-path lcov-imgvwr-wayland.info
-      - name: Generate coverage report (imgvwr-gui-ui)
+      - name: Generate coverage report (imgvwr-render)
         run: |
-          cargo llvm-cov --all-features -p imgvwr-gui-ui --lcov --output-path lcov-imgvwr-gui-ui.info
+          cargo llvm-cov --all-features -p imgvwr-render --lcov --output-path lcov-imgvwr-render.info
+      - name: Generate coverage report (imgvwr-render-sw)
+        run: |
+          cargo llvm-cov --all-features -p imgvwr-render-sw --lcov --output-path lcov-imgvwr-render-sw.info
+      - name: Generate coverage report (imgvwr-render-vello-cpu)
+        run: |
+          cargo llvm-cov --all-features -p imgvwr-render-vello-cpu --lcov --output-path lcov-imgvwr-render-vello-cpu.info
+      - name: Generate coverage report (imgvwr-render-gpu)
+        run: |
+          cargo llvm-cov --all-features -p imgvwr-render-gpu --lcov --output-path lcov-imgvwr-render-gpu.info
       - name: Generate coverage report (imgvwr)
         run: |
           cargo llvm-cov --all-features -p imgvwr --lcov --output-path lcov-imgvwr.info
@@ -65,12 +74,42 @@ jobs:
           verbose: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-      - name: Upload imgvwr-gui-ui coverage to Codecov
+      - name: Upload imgvwr-render coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
-          files: ./lcov-imgvwr-gui-ui.info
-          flags: imgvwr-gui-ui
-          name: imgvwr-gui-ui
+          files: ./lcov-imgvwr-render.info
+          flags: imgvwr-render
+          name: imgvwr-render
+          fail_ci_if_error: false
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload imgvwr-render-sw coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./lcov-imgvwr-render-sw.info
+          flags: imgvwr-render-sw
+          name: imgvwr-render-sw
+          fail_ci_if_error: false
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload imgvwr-render-vello-cpu coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./lcov-imgvwr-render-vello-cpu.info
+          flags: imgvwr-render-vello-cpu
+          name: imgvwr-render-vello-cpu
+          fail_ci_if_error: false
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload imgvwr-render-gpu coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./lcov-imgvwr-render-gpu.info
+          flags: imgvwr-render-gpu
+          name: imgvwr-render-gpu
           fail_ci_if_error: false
           verbose: true
         env:

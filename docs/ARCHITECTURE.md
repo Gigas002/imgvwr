@@ -10,10 +10,13 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
-| `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), the navigator over a folder, the viewport's zoom and pan maths, key bindings, the `Clock` and `Files` ports; headless |
-| `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: the window surface, outputs and scaling, dmabuf, keyboard and pointer input as plain events, key names |
-| `imgvwr-gui-ui` | Design system | The look and the renderer: an RGBA image drawn scaled, rotated and shifted into the frame, on the CPU or on the GPU (vello) |
-| `imgvwr` | Frontend | The binary: cli, config, settings, logger, completions, the loop, the viewer's screen (state, view model, view) |
+| `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), natural-sorted navigator, viewport zoom and pan maths, key bindings, headless viewer session, the `Clock` and `Files` ports |
+| `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: the window surface, outputs and HiDPI scaling, SHM buffers, raw handles for dmabuf, keyboard/pointer/cursor input as plain events, key names |
+| `imgvwr-render` | Renderer contract | Plain rendering types (`Image`, `View`, `FilterMethod`, `Color`, `Pixels`) and shared mip helpers |
+| `imgvwr-render-sw` | Rasterizer (software) | Pure-Rust zero-dependency visible-region pixel resampler |
+| `imgvwr-render-vello-cpu` | Rasterizer (`vello_cpu`) | SIMD/multithreaded CPU rasterizer via `vello_cpu` |
+| `imgvwr-render-gpu` | Rasterizer (GPU) | GPU rasterizer over `wgpu` with separated `vulkan/` and `egl/` modules, readback, and Vulkan `dmabuf` swapchain |
+| `imgvwr` | Frontend | The binary: cli, config, settings, logger, completions, the loop and fd poller, the viewer's screen (state, view model, view) |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
 repository root, not in `crates/` (§2).

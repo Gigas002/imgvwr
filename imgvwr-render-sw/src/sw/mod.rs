@@ -1,32 +1,10 @@
-// CPU rendering pipeline, used when no GPU feature is enabled.
-//
-// The image is scaled by `viewport.scale`, rotated, and blitted centred in
-// the window. Only the part that lands inside the window is ever computed:
-//
-// - Zoomed out (scale < 1) the whole scaled image is never larger than the
-//   source, so it is resized once in full and cached; panning then only
-//   copies from the cache.
-// - Zoomed in, the scaled image can be far larger than the window (a 24 MP
-//   photo at 5× is 3 GB), so only the visible region is resampled, with the
-//   same arithmetic. The result matches cropping a full resize, at a cost
-//   bounded by the window size.
-//
-// The arithmetic is `image`'s `imageops::resize` (Rgba32F intermediate, the
-// same kernels and supports, rounded and clamped the same way): the renderer
-// matched it pixel for pixel when it moved here from libimgvwr, which had
-// `image` to compare with (docs/PLAN.md step 1.4).
+//! Software rendering pipeline: resamples only the visible region when zoomed
+//! in, and caches the full scaled copy when zoomed out.
 
-use std::cell::RefCell;
+#[cfg(test)]
+mod tests;
 
-use super::pixels::Pixels;
-use crate::{FilterMethod, Image, View};
-
-impl Pixels {
-    /// `region` copied out, like `imageops::crop_imm(..).to_image()`.
-    fn crop(&self, region: Region) -> Pixels {
-        crop(self.as_image(), region)
-    }
-}
+use imgvwr_render::{FilterMethod, Image, Pixels, View};
 
 /// The pixel at `(x, y)` of `src`.
 fn pixel(src: Image<'_>, x: u32, y: u32) -> [u8; 4] {
@@ -49,8 +27,7 @@ fn crop(src: Image<'_>, region: Region) -> Pixels {
     }
 }
 
-/// `src` turned clockwise by `rotation` (90, 180 or 270), with the index maps of
-/// `imageops::rotate90`, `rotate180` and `rotate270`.
+/// `src` turned clockwise by `rotation` (90, 180 or 270).
 pub(crate) fn rotate(src: Pixels, rotation: u16) -> Pixels {
     let (w, h) = (src.width, src.height);
     let mut out = match rotation {
@@ -90,7 +67,7 @@ impl Region {
     }
 }
 
-/// Size of `src` scaled by `scale`, as a full resize is asked for.
+/// Size of `src` scaled by `scale`.
 pub(crate) fn scaled_size(src_w: u32, src_h: u32, scale: f32) -> (u32, u32) {
     let side = |v: u32| ((v as f32) * scale).max(1.0) as u32;
     (side(src_w), side(src_h))
@@ -101,21 +78,18 @@ pub(crate) fn scaled_size(src_w: u32, src_h: u32, scale: f32) -> (u32, u32) {
 pub(crate) fn unrotated_region(rotation: u16, sw: u32, sh: u32, visible: Region) -> Region {
     let Region { x0, y0, x1, y1 } = visible;
     match rotation {
-        // rotate90:  out(x, y) = in(y, sh - 1 - x)
         90 => Region {
             x0: y0,
             y0: sh - x1,
             x1: y1,
             y1: sh - x0,
         },
-        // rotate180: out(x, y) = in(sw - 1 - x, sh - 1 - y)
         180 => Region {
             x0: sw - x1,
             y0: sh - y1,
             x1: sw - x0,
             y1: sh - y0,
         },
-        // rotate270: out(x, y) = in(sw - 1 - y, x)
         270 => Region {
             x0: sw - y1,
             y0: x0,
@@ -126,7 +100,7 @@ pub(crate) fn unrotated_region(rotation: u16, sw: u32, sh: u32, visible: Region)
     }
 }
 
-/// Kernel and support of `filter`, exactly as `imageops::resize` used them.
+/// Kernel and support of `filter`.
 fn kernel(filter: FilterMethod) -> (fn(f32) -> f32, f32) {
     fn sinc(t: f32) -> f32 {
         let a = t * std::f32::consts::PI;
@@ -175,13 +149,11 @@ fn kernel(filter: FilterMethod) -> (fn(f32) -> f32, f32) {
     }
 }
 
-/// Source taps of one output pixel: the first source index and the weights.
 struct Taps {
     first: u32,
     weights: Vec<f32>,
 }
 
-/// Taps for output pixels `out` of a `src_len → dst_len` resample.
 fn taps(src_len: u32, dst_len: u32, out: std::ops::Range<u32>, filter: FilterMethod) -> Vec<Taps> {
     let (kernel, support) = kernel(filter);
     let ratio = src_len as f32 / dst_len as f32;
@@ -208,8 +180,8 @@ fn taps(src_len: u32, dst_len: u32, out: std::ops::Range<u32>, filter: FilterMet
     .collect()
 }
 
-/// Pixels `region` of `src` resized to `sw × sh`, computed like a full resize
-/// followed by a crop, but touching only the source pixels the region needs.
+/// Pixels `region` of `src` resized to `sw × sh`, touching only the source
+/// pixels the region needs.
 pub(crate) fn resample_region(
     src: Image<'_>,
     sw: u32,
@@ -219,13 +191,11 @@ pub(crate) fn resample_region(
 ) -> Pixels {
     let (w, h) = (src.width, src.height);
     if (sw, sh) == (w, h) {
-        // A resize to the same size is a copy.
         return crop(src, region);
     }
 
     let rows = taps(h, sh, region.y0..region.y1, filter);
     let cols = taps(w, sw, region.x0..region.x1, filter);
-    // Source columns any output column reads.
     let cx0 = cols.first().map_or(0, |t| t.first);
     let cx1 = cols
         .iter()
@@ -234,7 +204,6 @@ pub(crate) fn resample_region(
         .unwrap_or(cx0);
     let ncols = (cx1 - cx0) as usize;
 
-    // Vertical pass into f32 (imageops' intermediate Rgba32FImage).
     let mut tmp = vec![[0f32; 4]; rows.len() * ncols];
     for (r, t) in rows.iter().enumerate() {
         let line = &mut tmp[r * ncols..(r + 1) * ncols];
@@ -249,7 +218,6 @@ pub(crate) fn resample_region(
         }
     }
 
-    // Horizontal pass, rounded and clamped (as imageops did).
     let mut out = Pixels::new(region.width(), region.height());
     for (r, line) in tmp.chunks_exact(ncols).enumerate() {
         for (c, t) in cols.iter().enumerate() {
@@ -268,8 +236,6 @@ pub(crate) fn resample_region(
     out
 }
 
-/// Identity of a cached scaled image. Images are recognised by their pixel
-/// buffer's address and length, which stay put while the image is shown.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ScaledKey {
     ptr: usize,
@@ -278,111 +244,124 @@ struct ScaledKey {
     filter: FilterMethod,
 }
 
-thread_local! {
-    /// The last zoomed-out image, reused while only the pan offset changes.
-    static SCALED: RefCell<Option<(ScaledKey, Pixels)>> = const { RefCell::new(None) };
+/// Stateful software rasterizer caching the last zoomed-out image across pans.
+#[derive(Default)]
+pub struct SwRenderer {
+    scaled: Option<(ScaledKey, Pixels)>,
 }
 
-/// `region` of `src` scaled to `sw × sh`, from the cache when possible.
-fn scaled_region(
-    src: Image<'_>,
-    sw: u32,
-    sh: u32,
-    region: Region,
-    filter: FilterMethod,
-    zoomed_out: bool,
-) -> Pixels {
-    if !zoomed_out {
-        return resample_region(src, sw, sh, region, filter);
+impl SwRenderer {
+    /// Create a new software rasterizer with an empty cache.
+    pub fn new() -> Self {
+        Self::default()
     }
-    let bytes = src.pixels;
-    let key = ScaledKey {
-        ptr: bytes.as_ptr() as usize,
-        len: bytes.len(),
-        size: (sw, sh),
-        filter,
-    };
-    SCALED.with_borrow_mut(|cache| {
-        let fresh = matches!(cache, Some((k, _)) if *k == key);
+
+    fn scaled_region(
+        &mut self,
+        src: Image<'_>,
+        sw: u32,
+        sh: u32,
+        region: Region,
+        filter: FilterMethod,
+        zoomed_out: bool,
+    ) -> Pixels {
+        if !zoomed_out {
+            return resample_region(src, sw, sh, region, filter);
+        }
+        let key = ScaledKey {
+            ptr: src.pixels.as_ptr() as usize,
+            len: src.pixels.len(),
+            size: (sw, sh),
+            filter,
+        };
+        let fresh = matches!(&self.scaled, Some((k, _)) if *k == key);
         if !fresh {
-            // Drop the old image before allocating the new one.
-            *cache = None;
+            self.scaled = None;
             let whole = Region {
                 x0: 0,
                 y0: 0,
                 x1: sw,
                 y1: sh,
             };
-            *cache = Some((key, resample_region(src, sw, sh, whole, filter)));
+            self.scaled = Some((key, resample_region(src, sw, sh, whole, filter)));
         }
-        let (_, scaled) = cache.as_ref().expect("cache was just filled");
-        scaled.crop(region)
-    })
+        let (_, scaled) = self.scaled.as_ref().expect("cache was just filled");
+        crop(scaled.as_image(), region)
+    }
+
+    /// Render `src` into a `dst_w × dst_h` ARGB8888 buffer.
+    pub fn render(
+        &mut self,
+        src: Image<'_>,
+        viewport: &View,
+        dst_w: u32,
+        dst_h: u32,
+        filter: FilterMethod,
+    ) -> Vec<u8> {
+        let mut buf = vec![0u8; dst_w as usize * dst_h as usize * 4];
+        if src.width == 0 || src.height == 0 {
+            return buf;
+        }
+
+        let (sw, sh) = scaled_size(src.width, src.height, viewport.scale);
+        let (rot_w, rot_h) = match viewport.rotation {
+            90 | 270 => (sh, sw),
+            _ => (sw, sh),
+        };
+        let blit_x = (dst_w as i64 / 2) - (rot_w as i64 / 2) + viewport.offset.0 as i64;
+        let blit_y = (dst_h as i64 / 2) - (rot_h as i64 / 2) + viewport.offset.1 as i64;
+
+        let clip = |blit: i64, len: u32, dst: u32| {
+            let start = (-blit).clamp(0, len as i64) as u32;
+            let end = (dst as i64 - blit).clamp(0, len as i64) as u32;
+            (start, end)
+        };
+        let (rx0, rx1) = clip(blit_x, rot_w, dst_w);
+        let (ry0, ry1) = clip(blit_y, rot_h, dst_h);
+        if rx1 <= rx0 || ry1 <= ry0 {
+            return buf;
+        }
+        let visible = Region {
+            x0: rx0,
+            y0: ry0,
+            x1: rx1,
+            y1: ry1,
+        };
+
+        let region = unrotated_region(viewport.rotation, sw, sh, visible);
+        let pixels = self.scaled_region(src, sw, sh, region, filter, viewport.scale < 1.0);
+        let pixels = rotate(pixels, viewport.rotation);
+        debug_assert_eq!((pixels.width, pixels.height), (rx1 - rx0, ry1 - ry0));
+
+        let left = (blit_x + rx0 as i64) as usize;
+        let top = (blit_y + ry0 as i64) as usize;
+        for (row, line) in pixels
+            .data
+            .chunks_exact(pixels.width as usize * 4)
+            .enumerate()
+        {
+            let start = ((top + row) * dst_w as usize + left) * 4;
+            let dst = &mut buf[start..start + line.len()];
+            for (out, [r, g, b, a]) in dst
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(line.as_chunks::<4>().0)
+            {
+                out.copy_from_slice(&[*b, *g, *r, *a]);
+            }
+        }
+        buf
+    }
 }
 
-/// Render `src` into a `dst_w × dst_h` ARGB8888 buffer; see
-/// [`super::render`].
-pub(crate) fn render(
+/// Stateless convenience wrapper around [`SwRenderer::render`].
+pub fn render(
     src: Image<'_>,
     viewport: &View,
     dst_w: u32,
     dst_h: u32,
     filter: FilterMethod,
 ) -> Vec<u8> {
-    let mut buf = vec![0u8; dst_w as usize * dst_h as usize * 4];
-    if src.width == 0 || src.height == 0 {
-        return buf;
-    }
-
-    let (sw, sh) = scaled_size(src.width, src.height, viewport.scale);
-    let (rot_w, rot_h) = match viewport.rotation {
-        90 | 270 => (sh, sw),
-        _ => (sw, sh),
-    };
-    let blit_x = (dst_w as i64 / 2) - (rot_w as i64 / 2) + viewport.offset.0 as i64;
-    let blit_y = (dst_h as i64 / 2) - (rot_h as i64 / 2) + viewport.offset.1 as i64;
-
-    // Visible part of the rotated image, in its own coordinates.
-    let clip = |blit: i64, len: u32, dst: u32| {
-        let start = (-blit).clamp(0, len as i64) as u32;
-        let end = (dst as i64 - blit).clamp(0, len as i64) as u32;
-        (start, end)
-    };
-    let (rx0, rx1) = clip(blit_x, rot_w, dst_w);
-    let (ry0, ry1) = clip(blit_y, rot_h, dst_h);
-    if rx1 <= rx0 || ry1 <= ry0 {
-        return buf;
-    }
-    let visible = Region {
-        x0: rx0,
-        y0: ry0,
-        x1: rx1,
-        y1: ry1,
-    };
-
-    let region = unrotated_region(viewport.rotation, sw, sh, visible);
-    let pixels = scaled_region(src, sw, sh, region, filter, viewport.scale < 1.0);
-    let pixels = rotate(pixels, viewport.rotation);
-    debug_assert_eq!((pixels.width, pixels.height), (rx1 - rx0, ry1 - ry0));
-
-    let left = (blit_x + rx0 as i64) as usize;
-    let top = (blit_y + ry0 as i64) as usize;
-    for (row, line) in pixels
-        .data
-        .chunks_exact(pixels.width as usize * 4)
-        .enumerate()
-    {
-        let start = ((top + row) * dst_w as usize + left) * 4;
-        let dst = &mut buf[start..start + line.len()];
-        for (out, [r, g, b, a]) in dst
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(line.as_chunks::<4>().0)
-        {
-            // wl_shm ARGB8888 in little-endian memory: [B, G, R, A]
-            out.copy_from_slice(&[*b, *g, *r, *a]);
-        }
-    }
-    buf
+    SwRenderer::new().render(src, viewport, dst_w, dst_h, filter)
 }

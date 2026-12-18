@@ -16,6 +16,13 @@ All notable changes to this project will be documented in this file.
 - replaced `dav1d` and `mp4parse` with pure-Rust `zenavif` 0.2 for both static (`avif`) and animated (`avif-anim`) AVIF decoding, dropping the system `libdav1d` dependency
 - directory image lists are now sorted naturally (case-insensitive ASCII, numeric runs compared numerically without overflow, deterministic byte-order tiebreaker)
 
+### imgvwr
+
+#### Changed
+
+- split `imgvwr-gui-ui` into dedicated renderer crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`)
+- renamed Cargo feature `gpu-gles` to `gpu-egl` and strictly separated `wgpu/vulkan` and `wgpu/gles` backends into `vulkan/` and `egl/` modules; added optional `cpu-vello` feature (`vello_cpu`)
+
 ## [1.2.0] - 2026-12-08
 
 libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` timeout, and `InputEvent::Scroll` carries wheel notches instead of raw axis units.
