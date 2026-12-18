@@ -916,7 +916,7 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "imgvwr"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -938,11 +938,11 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-render"
-version = "1.2.1"
+version = "1.3.0"
 
 [[package]]
 name = "imgvwr-render-gpu"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "imgvwr-render",
  "pollster",
@@ -953,14 +953,14 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-render-sw"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "imgvwr-render",
 ]
 
 [[package]]
 name = "imgvwr-render-vello-cpu"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "imgvwr-render",
  "vello_cpu",
@@ -968,7 +968,7 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-wayland"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "memmap2",
  "rustix",
@@ -1249,7 +1249,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "libimgvwr"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "image",
  "jxl",

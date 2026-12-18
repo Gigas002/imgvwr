@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+Breaking build/internal API changes: Cargo feature `gpu-gles` is renamed to `gpu-egl`, `imgvwr-gui-ui` is replaced by dedicated `imgvwr-render*` crates, `WaylandContext::dispatch` is replaced by non-blocking `AsFd`/`prepare_read`/`dispatch_pending`, and `InputEvent::Key` is now `InputEvent::Key { sym, repeat }`.
+
 ### libimgvwr
 
 #### Added
@@ -119,7 +123,8 @@ libimgvwr API changes: `WaylandContext::dispatch` takes an `Option<Duration>` ti
 
 ## [1.0.0] - 2026-04-19
 
-[Unreleased]: https://github.com/Gigas002/imgvwr/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Gigas002/imgvwr/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Gigas002/imgvwr/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Gigas002/imgvwr/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Gigas002/imgvwr/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Gigas002/imgvwr/releases/tag/v1.0.0
