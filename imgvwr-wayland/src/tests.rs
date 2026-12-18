@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use super::keyboard::RepeatTracker;
-use super::{ScaleState, ScrollFrame};
+use super::{CursorShapeState, ScaleState, ScrollFrame};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape;
 
 #[test]
 fn a_wheel_notch_is_one_step() {
@@ -154,4 +155,24 @@ fn key_repeat_resyncs_after_stall_without_burst() {
     assert_eq!(r.tick(ms(2000)), Some(0xff53));
     assert_eq!(r.next_repeat_in(ms(2000)), Some(ms(50)));
     assert_eq!(r.tick(ms(2000)), None);
+}
+
+#[test]
+fn cursor_shape_switches_between_default_and_grabbing_using_enter_serial() {
+    let mut cs = CursorShapeState::default();
+    // Before pointer enters, button presses produce no protocol request.
+    assert_eq!(cs.on_left_button(true), None);
+    assert_eq!(cs.on_left_button(false), None);
+
+    // Entering sets Default using the enter serial.
+    assert_eq!(cs.on_enter(42), (42, Shape::Default));
+    // Left-button drag switches to Grabbing with the same enter serial, and release restores Default.
+    assert_eq!(cs.on_left_button(true), Some((42, Shape::Grabbing)));
+    assert_eq!(cs.on_left_button(false), Some((42, Shape::Default)));
+
+    // Leaving clears serial and dragging state.
+    cs.on_left_button(true);
+    cs.on_leave();
+    assert_eq!(cs.on_left_button(false), None);
+    assert_eq!(cs.on_enter(99), (99, Shape::Default));
 }

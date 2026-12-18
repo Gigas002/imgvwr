@@ -37,6 +37,7 @@ use wayland_client::{
 };
 use wayland_protocols::{
     wp::{
+        cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1},
         fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
         viewporter::client::{wp_viewport, wp_viewporter},
     },
@@ -181,6 +182,50 @@ impl ScaleState {
     }
 }
 
+/// Cursor shape state driven by `wl_pointer` enter/leave/button events and
+/// applied through `wp_cursor_shape_device_v1` when supported by the compositor.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CursorShapeState {
+    enter_serial: Option<u32>,
+    dragging: bool,
+}
+
+impl CursorShapeState {
+    /// Record a `wl_pointer.enter` serial and return the shape to apply.
+    pub(crate) fn on_enter(&mut self, serial: u32) -> (u32, wp_cursor_shape_device_v1::Shape) {
+        self.enter_serial = Some(serial);
+        let shape = if self.dragging {
+            wp_cursor_shape_device_v1::Shape::Grabbing
+        } else {
+            wp_cursor_shape_device_v1::Shape::Default
+        };
+        (serial, shape)
+    }
+
+    /// Clear pointer focus and dragging state on `wl_pointer.leave`.
+    pub(crate) fn on_leave(&mut self) {
+        self.enter_serial = None;
+        self.dragging = false;
+    }
+
+    /// Update dragging state on left-button press/release and return the
+    /// `(enter_serial, shape)` to send if the pointer is currently inside the
+    /// surface.
+    pub(crate) fn on_left_button(
+        &mut self,
+        pressed: bool,
+    ) -> Option<(u32, wp_cursor_shape_device_v1::Shape)> {
+        self.dragging = pressed;
+        let serial = self.enter_serial?;
+        let shape = if pressed {
+            wp_cursor_shape_device_v1::Shape::Grabbing
+        } else {
+            wp_cursor_shape_device_v1::Shape::Default
+        };
+        Some((serial, shape))
+    }
+}
+
 // ── WaylandState ────────────────────────────────────────────────────────────
 
 /// Wayland protocol objects and collected event state.
@@ -197,6 +242,7 @@ pub struct WaylandState {
     seat: Option<wl_seat::WlSeat>,
     viewporter: Option<wp_viewporter::WpViewporter>,
     fractional_scale_manager: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
+    cursor_shape_manager: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
 
     #[cfg(feature = "decorations")]
     decoration_manager: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
@@ -216,6 +262,8 @@ pub struct WaylandState {
     keyboard_state: Option<KeyboardState>,
     repeat: RepeatTracker,
     pointer: Option<wl_pointer::WlPointer>,
+    cursor_shape_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
+    cursor_shape: CursorShapeState,
     pointer_pos: (f64, f64),
     pointer_pressed: bool,
     /// Vertical scrolling received in the current pointer frame.
@@ -246,6 +294,7 @@ impl WaylandState {
             seat: None,
             viewporter: None,
             fractional_scale_manager: None,
+            cursor_shape_manager: None,
             #[cfg(feature = "decorations")]
             decoration_manager: None,
             #[cfg(feature = "decorations")]
@@ -260,6 +309,8 @@ impl WaylandState {
             keyboard_state: None,
             repeat: RepeatTracker::default(),
             pointer: None,
+            cursor_shape_device: None,
+            cursor_shape: CursorShapeState::default(),
             pointer_pos: (0.0, 0.0),
             pointer_pressed: false,
             scroll: ScrollFrame::default(),
@@ -296,6 +347,23 @@ impl WaylandState {
             && surface.version() >= 3
         {
             surface.set_buffer_scale(self.scale.integer_scale.max(1) as i32);
+        }
+    }
+
+    /// Create the `wp_cursor_shape_device_v1` once both the manager global and
+    /// `wl_pointer` are available. No-op if the compositor does not support it.
+    fn ensure_cursor_shape_device(&mut self, qh: &QueueHandle<Self>) {
+        if self.cursor_shape_device.is_none()
+            && let (Some(mgr), Some(pointer)) = (&self.cursor_shape_manager, &self.pointer)
+        {
+            self.cursor_shape_device = Some(mgr.get_pointer(pointer, qh, ()));
+            debug!("enabled wp_cursor_shape_v1");
+        }
+    }
+
+    fn apply_cursor_shape(&self, serial: u32, shape: wp_cursor_shape_device_v1::Shape) {
+        if let Some(dev) = &self.cursor_shape_device {
+            dev.set_shape(serial, shape);
         }
     }
 
@@ -704,6 +772,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WaylandState {
             "wp_fractional_scale_manager_v1" => {
                 state.fractional_scale_manager = Some(registry.bind(name, version.min(1), qh, ()));
             }
+            "wp_cursor_shape_manager_v1" => {
+                state.cursor_shape_manager = Some(registry.bind(name, version.min(1), qh, ()));
+                state.ensure_cursor_shape_device(qh);
+            }
             #[cfg(feature = "decorations")]
             "zxdg_decoration_manager_v1" => {
                 info!("compositor supports server-side decorations");
@@ -814,6 +886,30 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for WaylandState 
     }
 }
 
+impl Dispatch<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1, ()> for WaylandState {
+    fn event(
+        _: &mut Self,
+        _: &wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+        _: wp_cursor_shape_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> for WaylandState {
+    fn event(
+        _: &mut Self,
+        _: &wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
+        _: wp_cursor_shape_device_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for WaylandState {
     fn event(
         _: &mut Self,
@@ -847,6 +943,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandState {
             }
             if caps.contains(wl_seat::Capability::Pointer) && state.pointer.is_none() {
                 state.pointer = Some(seat.get_pointer(qh, ()));
+                state.ensure_cursor_shape_device(qh);
             }
         }
     }
@@ -920,16 +1017,20 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandState {
     ) {
         match event {
             wl_pointer::Event::Enter {
+                serial,
                 surface_x,
                 surface_y,
                 ..
             } => {
                 // Zooming before the first motion anchors on this position.
                 state.pointer_pos = (surface_x, surface_y);
+                let (s, shape) = state.cursor_shape.on_enter(serial);
+                state.apply_cursor_shape(s, shape);
             }
             wl_pointer::Event::Leave { .. } => {
                 // No release arrives for a press the compositor took away.
                 state.pointer_pressed = false;
+                state.cursor_shape.on_leave();
             }
             wl_pointer::Event::Button {
                 button: BTN_LEFT,
@@ -938,6 +1039,9 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandState {
             } => {
                 let pressed = btn == wl_pointer::ButtonState::Pressed;
                 state.pointer_pressed = pressed;
+                if let Some((s, shape)) = state.cursor_shape.on_left_button(pressed) {
+                    state.apply_cursor_shape(s, shape);
+                }
                 state
                     .pending_events
                     .push(InputEvent::PointerButton { pressed });

@@ -184,7 +184,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
       `preferred_buffer_scale`), physical-pixel rendering and pointer scaling.
 - [x] 4.4 Key repeat (`wl_keyboard.repeat_info` + `xkb_keymap_key_repeats`), repeating
       navigation and rotation only, never Delete or Quit.
-- [ ] 4.5 Cursor shape (`wp_cursor_shape_v1`: `Default`, `Grabbing` while dragging).
+- [x] 4.5 Cursor shape (`wp_cursor_shape_v1`: `Default`, `Grabbing` while dragging).
 
 #### 5. Docs, verification & final audit
 
@@ -207,5 +207,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - 4.2: added `libimgvwr::async_loader::AsyncLoader` (background worker thread, stale-request cancellation, 256 MiB bounded neighbor cache), wired `EventFdDecoder` into `imgvwr::ui` (`poll_wayland` wakes immediately via `eventfd`), added `viewer.prefetch` / `--prefetch` (default `true`), and preserved the Delete-displayed-image invariant across async navigation. All gates and `stress.sh 20` pass.
 - 4.3: added HiDPI scaling in `imgvwr-wayland` via `wp_fractional_scale_v1` + `wp_viewporter` (with `wl_surface.preferred_buffer_scale` + `set_buffer_scale` integer fallback), rendering buffers/swapchain at native physical pixels and scaling pointer coordinates/deltas so `scale = 1.0` equals 1 image pixel per physical display pixel. All gates and `stress.sh 20` pass.
 - 4.4: added client-side Wayland key repeat (`wl_keyboard.repeat_info`, `wl_keyboard.leave`, `xkb_keymap_key_repeats`) via clock-injected `RepeatTracker` in `imgvwr-wayland` and integrated repeat timers into `imgvwr::ui::run`; repeats navigation and rotation while blocking repeated `Delete` and `Quit`. All gates and `stress.sh 20` pass.
+- 4.5: added `wp_cursor_shape_v1` support in `imgvwr-wayland` (`Default` normally, `Grabbing` while left-button dragging, using the `wl_pointer.enter` serial; no-op when unsupported). All gates and `stress.sh 20` pass.
 
 

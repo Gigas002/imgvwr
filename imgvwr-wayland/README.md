@@ -10,9 +10,9 @@ May depend on: no workspace crate; restricted libraries: `wayland-client`,
 
 | Module | What |
 | ------ | ---- |
-| (root) | `WaylandContext`: connect, non-blocking `AsFd`/`prepare_read`/`dispatch_pending`/`flush`, commit a frame, set the title; `InputEvent` |
+| (root) | `WaylandContext`: connect, non-blocking `AsFd`/`prepare_read`/`dispatch_pending`/`flush`, HiDPI scaling (`wp_fractional_scale_v1`/`wp_viewporter` + integer fallback), cursor shape (`wp_cursor_shape_v1`), commit a frame, set the title; `InputEvent` |
 | `keys` | Key names (`"bracketleft"`, `"["`) to the keysyms `InputEvent::Key` carries |
-| `keyboard` | The compositor's keymap; key presses to keysyms |
+| `keyboard` | The compositor's keymap, key presses/releases, and `wl_keyboard.repeat_info` repeat tracking |
 | `shm` | A shared-memory pool on a `memfd` |
 
 Features: `decorations` (ask for server-side decorations), `dmabuf` (hand out the handles
