@@ -20,9 +20,8 @@ A minimal, fast image viewer for Wayland, written in Rust.
 | `gpu-gles`                   | EGL + OpenGL ES 3.1 driver (vello needs compute shaders)             |
 | `dmabuf`                     | Compositor with `zwp_linux_dmabuf_v1` support (implies `gpu-vulkan`) |
 | `decorations`                | Compositor with `zxdg_decoration_manager_v1` support                 |
-| `avif` / `avif-anim`         | `libdav1d`                                                           |
 | `jxl` / `jxl-anim`           | `libjxl`                                                             |
-| `gif` / `webp-anim` / `apng` | `libc` (virtually always present)                                    |
+| `gif` / `webp-anim` / `apng` / `avif` / `avif-anim` | pure Rust (no extra system libraries)                  |
 
 **Build-time:**
 
@@ -40,8 +39,8 @@ A minimal, fast image viewer for Wayland, written in Rust.
 | `jpeg`        | no      | JPEG decoding                                    |
 | `webp`        | no      | WebP (static) decoding                           |
 | `webp-anim`   | no      | WebP animation                                   |
-| `avif`        | no      | AVIF (static) decoding via dav1d                 |
-| `avif-anim`   | no      | AVIF animation via dav1d + mp4parse              |
+| `avif`        | no      | AVIF (static) decoding via pure-Rust zenavif     |
+| `avif-anim`   | no      | AVIF animation via pure-Rust zenavif             |
 | `jxl`         | no      | JPEG XL (static) decoding                        |
 | `jxl-anim`    | no      | JPEG XL animation                                |
 | `gif`         | no      | GIF (animated) decoding                          |

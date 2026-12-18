@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 #### Changed
 
+- replaced `dav1d` and `mp4parse` with pure-Rust `zenavif` 0.2 for both static (`avif`) and animated (`avif-anim`) AVIF decoding, dropping the system `libdav1d` dependency
 - directory image lists are now sorted naturally (case-insensitive ASCII, numeric runs compared numerically without overflow, deterministic byte-order tiebreaker)
 
 ## [1.2.0] - 2026-12-08

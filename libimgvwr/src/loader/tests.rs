@@ -517,13 +517,36 @@ fn jxl_static_rejected_by_anim_loader() {
 #[cfg(feature = "avif-anim")]
 #[test]
 fn avif_static_rejected_by_anim_loader() {
-    // Static AVIF uses HEIF image items, not a video track; mp4parse either
-    // fails to parse the container (Decode) or finds no AV1 track (UnsupportedFormat).
+    // Static AVIF uses HEIF image items, not a video track; zenavif rejects it
+    // as unsupported for animation.
     let bytes = include_bytes!("../../tests/fixtures/4x4.avif");
     let mut tmp = Builder::new().suffix(".avif").tempfile().unwrap();
     tmp.write_all(bytes).unwrap();
     let result = super::load_avif_anim_frames(tmp.path());
-    assert!(result.is_err());
+    assert!(matches!(result, Err(LoadError::UnsupportedFormat)));
+}
+
+#[cfg(any(feature = "avif", feature = "avif-anim"))]
+#[test]
+fn avif_orientation_applies_irot_before_imir() {
+    use image::{Rgba, RgbaImage};
+    // 2×1 image: (0,0)=red, (1,0)=blue.
+    // irot 90° CCW -> 1×2 with (0,0)=blue, (0,1)=red.
+    // imir axis=0 (vertical flip) -> 1×2 with (0,0)=red, (0,1)=blue.
+    let mut base = RgbaImage::new(2, 1);
+    base.put_pixel(0, 0, Rgba([255, 0, 0, 255]));
+    base.put_pixel(1, 0, Rgba([0, 0, 255, 255]));
+
+    let oriented = apply_avif_orientation(
+        DynamicImage::ImageRgba8(base),
+        Some(zenavif::ImageRotation { angle: 90 }),
+        Some(zenavif::ImageMirror { axis: 0 }),
+        None,
+    );
+    let bmp = Bitmap::from_image(oriented);
+    assert_eq!((bmp.width, bmp.height), (1, 2));
+    assert_eq!(bmp.pixel(0, 0), [255, 0, 0, 255]);
+    assert_eq!(bmp.pixel(0, 1), [0, 0, 255, 255]);
 }
 
 #[cfg(feature = "gif")]
