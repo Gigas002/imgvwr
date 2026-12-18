@@ -100,3 +100,99 @@ Unchanged: [README.md](../README.md).
   (`[profile.release]`); `deploy.yml` already stripped its binary. Only libimgvwr is
   published, as before: the new crates are path dependencies of the binary.
 
+---
+
+## Rework (2026-12-18)
+
+### Goal
+
+Rework imgvwr across codecs, rendering architecture, performance, and Wayland UX:
+pure-Rust AVIF (`zenavif 0.2`), natural filename sorting, EXIF orientation, headless
+session logic in `libimgvwr`, off-UI-thread decoding with optional prefetch, per-rasterizer
+renderer crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`,
+`imgvwr-render-gpu` with separated `vulkan/` and `egl/`), premultiplied alpha + unified
+configurable background color, zero-copy SHM rendering, benchmark-driven Vello selection
+(`vello` vs `vello_gpu` and `sw` vs `vello_cpu`), runtime `--renderer` selection,
+frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_shape_v1`.
+
+### Decisions (agreed via QA selector, 2026-12-18)
+
+- **No `winit`**: keep custom `imgvwr-wayland`.
+- **Crate topology (7 crates)**: drop `imgvwr-gui-ui` until widgets exist; split rendering
+  into `imgvwr-render` (shared contract/types/geometry), `imgvwr-render-sw` (direct CPU
+  pixel resampler), `imgvwr-render-vello-cpu` (`vello_cpu`), and `imgvwr-render-gpu`
+  (`wgpu` + Vello, with `vulkan/`, `egl/`, `readback/`, and `swapchain/` for `dmabuf`).
+- **GPU backend separation**: `gpu-vulkan` compiles only `wgpu/vulkan`, `gpu-egl` (renamed
+  from `gpu-gles`) compiles only `wgpu/gles`; `dmabuf` swapchain stays Vulkan-only.
+- **Benchmark spike**: measure `vello 0.12` vs `vello_gpu 0.5` AND `sw` vs `vello_cpu`
+  with `scripts/measure.py` on 24 MP & 96 MP images to choose the GPU engine and default
+  CPU rasterizer.
+- **Runtime renderer selector**: `window.renderer` / `--renderer` (`auto | sw | vello-cpu | vulkan | egl`, default `auto`).
+- **AVIF**: pure-Rust `zenavif 0.2` (no `unsafe-asm`) for both `avif` and `avif-anim`,
+  dropping `libdav1d` and `mp4parse`.
+- **Background color & alpha**: `window.background` / `--background` (`#RRGGBB`,
+  `#RRGGBBAA`, or `"transparent"`, default `#000000`) unified across all paths, with
+  premultiplied alpha everywhere.
+- **Dispatch in frontend + headless session**: frontend `ui` owns `poll()` multiplexing
+  Wayland + async loader + timers; `libimgvwr` owns format loading, broken-file skipping,
+  and animation/session logic.
+- **Async decoding + prefetch**: background worker thread with stale-load cancellation and
+  bounded neighbor prefetch (prev + current + next), toggled at runtime via `viewer.prefetch`
+  / `--prefetch` (default `true`).
+- **HiDPI**: `wp_fractional_scale_v1` + `wp_viewporter` with fallback to
+  `wl_surface::preferred_buffer_scale` + `set_buffer_scale`; `scale = 1.0` = 1 image pixel
+  per physical display pixel.
+- **Key repeat**: `wl_keyboard.repeat_info` + `xkb_keymap_key_repeats`; repeats navigation
+  (`Left`/`Right`) and rotation (`[`/`]`), never `Delete` or `Quit`.
+- **Cursor shape**: `wp_cursor_shape_v1` only (`Default` normally, `Grabbing` while dragging).
+- **EXIF orientation**: applied automatically on load for all formats (no extra toggle).
+- **Natural sort**: own zero-dependency case-insensitive ASCII natural sort with
+  case-sensitive tiebreaker.
+
+### Milestones and steps
+
+#### 2. Core library (`libimgvwr`) & codecs
+
+- [ ] 2.1 Zero-dependency case-insensitive natural sort in `libimgvwr::navigator`.
+- [ ] 2.2 Automatic EXIF/container orientation in `libimgvwr::loader`.
+- [ ] 2.3 Replace `dav1d` + `mp4parse` with pure-Rust `zenavif 0.2` for `avif` and `avif-anim`.
+- [ ] 2.4 Headless viewer session (`libimgvwr::session`) owning media loading, animation
+      ticking, skip-broken-file navigation, deletion, and action dispatch.
+
+#### 3. Renderer crates, alpha/background, zero-copy SHM & benchmark spike
+
+- [ ] 3.1 Split `imgvwr-gui-ui` into `imgvwr-render`, `imgvwr-render-sw`,
+      `imgvwr-render-vello-cpu`, and `imgvwr-render-gpu` (with separated `vulkan/` and
+      `egl/` modules, `gpu-egl` feature, and `dmabuf` swapchain in GPU crate); update
+      `docs/CRATES.md`, `docs/ARCHITECTURE.md`, and CI workflows.
+- [ ] 3.2 Fix premultiplied alpha in `imgvwr-render-sw` and mip halving, and unify
+      configurable background color (`window.background` / `--background`, default `#000000`)
+      across all paths.
+- [ ] 3.3 Zero-copy SHM (`render_into(&mut [u8])`) + reusable GPU staging buffer, measured
+      before/after with `scripts/measure.py`.
+- [ ] 3.4 Benchmark spike (`vello` vs `vello_gpu`, `sw` vs `vello_cpu` on 24 MP & 96 MP
+      images), lock chosen GPU engine and default CPU rasterizer, and add runtime
+      `window.renderer` / `--renderer`.
+
+#### 4. Frontend polling, async decoding & Wayland UX
+
+- [ ] 4.1 Move blocking `poll()` out of `imgvwr-wayland` into frontend `imgvwr::ui`
+      (non-blocking `imgvwr-wayland` exposing `AsFd` / `prepare_read` / `dispatch_pending`).
+- [ ] 4.2 Background decode worker + bounded neighbor prefetch (`viewer.prefetch` /
+      `--prefetch`, default `true`), waking the frontend poller via `eventfd`.
+- [ ] 4.3 Fractional + integer HiDPI (`wp_fractional_scale_v1`, `wp_viewporter`,
+      `preferred_buffer_scale`), physical-pixel rendering and pointer scaling.
+- [ ] 4.4 Key repeat (`wl_keyboard.repeat_info` + `xkb_keymap_key_repeats`), repeating
+      navigation and rotation only, never Delete or Quit.
+- [ ] 4.5 Cursor shape (`wp_cursor_shape_v1`: `Default`, `Grabbing` while dragging).
+
+#### 5. Docs, verification & final audit
+
+- [ ] 5.1 Sync README, `examples/config.toml`, `CHANGELOG.md`, `docs/DECISIONS.md`, and
+      CI workflows; grep repo for stale references.
+- [ ] 5.2 Run full `scripts/gates.sh` (all 3 levels), `cargo deny check`, `scripts/stress.sh 20`,
+      `scripts/coverage.sh`, and release binary smoke checks.
+
+### Rework Progress
+
+

@@ -121,3 +121,44 @@ per process (still one per process at once, and a failed render broke the others
 failures); treating out of memory as "no GPU" (it would hide real failures). **Cost**:
 the GPU tests run one at a time across processes.
 
+## 2026-12-18 Rework architecture and UX decisions
+
+### Renderer crates separated from design system (no `winit`)
+
+**Decision** (the user, through the QA selector): drop `imgvwr-gui-ui` until actual UI
+widgets (status bar/HUD) exist, keep custom `imgvwr-wayland` (no `winit`), and split
+rendering into `imgvwr-render` (shared plain types and geometry), `imgvwr-render-sw`
+(direct CPU pixel resampler), `imgvwr-render-vello-cpu` (`vello_cpu`), and
+`imgvwr-render-gpu` (`wgpu` + Vello, with separated `vulkan/`, `egl/`, `readback/`, and
+`swapchain/` for `dmabuf`).
+**Why**: a design system owns visual tokens and widgets, not rasterizers or GPU backends;
+per-rasterizer crates let `scripts/check_crates.py` enforce that `sw` cannot pull
+`vello_cpu` or `wgpu`, and `vulkan`/`egl` no longer leak into each other's builds.
+**Alternatives**: keeping renderers inside `imgvwr-gui-ui`, a single `imgvwr-render` crate
+with submodules, or moving windowing to `winit`. **Cost**: 7 workspace crates instead of 4.
+
+### Pure-Rust AVIF via `zenavif 0.2`
+
+**Decision** (the user): replace `image/avif-native` (`dav1d 0.11`), `dav1d 0.12`,
+`mp4parse`, and the hand-written YUV→RGB converter with pure-Rust `zenavif 0.2` (default
+safe features, no `unsafe-asm`), keeping the `avif` and `avif-anim` Cargo features.
+**Why**: removes the system `libdav1d` dependency and duplicate `dav1d` crates in
+`Cargo.lock`, adds 10/12-bit, alpha, and `irot`/`imir`/EXIF support, and matches imgvwr's
+`AGPL-3.0-only` license. **Alternatives**: keeping `dav1d` + `mp4parse`, or enabling
+`zenavif/unsafe-asm` (requires asm build tooling). **Cost**: slightly slower pure-Rust
+AV1 decoding on very large files.
+
+### Unified background color, runtime renderer and prefetch, and Wayland UX
+
+**Decision** (the user): unify background color across all rendering paths via
+`window.background` / `--background` (default `#000000`, supporting `#RRGGBB`, `#RRGGBBAA`,
+and `"transparent"`), add runtime `window.renderer` / `--renderer` (`auto` default) and
+`viewer.prefetch` / `--prefetch` (default `true`), apply EXIF orientation automatically on
+load, use a zero-dependency case-insensitive natural sort with case-sensitive tiebreaker,
+support fractional + integer HiDPI (`scale = 1.0` = 1 physical pixel), repeat only
+navigation and rotation on `wl_keyboard.repeat_info`, and set cursor shapes via
+`wp_cursor_shape_v1` only (`Default` / `Grabbing`).
+**Why**: consistent rendering across CPU/GPU/swapchain, responsive browsing on large
+images, crisp HiDPI display, and safe key repeat that cannot accidentally bulk-delete.
+
+
