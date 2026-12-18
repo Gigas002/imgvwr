@@ -16,7 +16,8 @@ use std::path::Path;
 ))]
 use std::time::Duration;
 
-use image::{DynamicImage, ImageError};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageError};
 
 /// Errors that can occur when loading an image.
 #[derive(Debug)]
@@ -86,6 +87,14 @@ pub fn load(path: &Path) -> Result<Bitmap, LoadError> {
     decode(path).map(Bitmap::from_image)
 }
 
+fn map_image_err(e: ImageError) -> LoadError {
+    match e {
+        ImageError::IoError(io_err) => LoadError::Io(io_err),
+        ImageError::Unsupported(_) => LoadError::UnsupportedFormat,
+        other => LoadError::Decode(other),
+    }
+}
+
 fn decode(path: &Path) -> Result<DynamicImage, LoadError> {
     #[cfg(feature = "jxl")]
     if path
@@ -98,11 +107,15 @@ fn decode(path: &Path) -> Result<DynamicImage, LoadError> {
         return load_jxl(path);
     }
 
-    image::open(path).map_err(|e| match e {
-        ImageError::IoError(io_err) => LoadError::Io(io_err),
-        ImageError::Unsupported(_) => LoadError::UnsupportedFormat,
-        other => LoadError::Decode(other),
-    })
+    let reader = image::ImageReader::open(path)
+        .map_err(LoadError::Io)?
+        .with_guessed_format()
+        .map_err(LoadError::Io)?;
+    let mut decoder = reader.into_decoder().map_err(map_image_err)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder).map_err(map_image_err)?;
+    img.apply_orientation(orientation);
+    Ok(img)
 }
 
 /// A [`jxl::api::JxlParallelRunner`] that spreads work across all available
@@ -364,12 +377,14 @@ fn first_frame_only(path: &Path, mut frames: Vec<(DynamicImage, Duration)>) -> A
     AnimFrames::new(frames)
 }
 
-/// Decode the frames of an `image` animation within the frame budget.
+/// Decode the frames of an `image` animation within the frame budget, applying
+/// `orientation` to each frame.
 #[cfg(any(feature = "gif", feature = "webp-anim", feature = "apng"))]
 fn collect_budgeted(
     path: &Path,
     frames: image::Frames<'_>,
     mut budget: FrameBudget,
+    orientation: Orientation,
 ) -> Result<AnimFrames, LoadError> {
     let mut out = Vec::new();
     for frame in frames {
@@ -388,7 +403,9 @@ fn collect_budgeted(
         if over && !out.is_empty() {
             return Ok(first_frame_only(path, out));
         }
-        out.push((DynamicImage::ImageRgba8(buffer), Duration::from_millis(ms)));
+        let mut img = DynamicImage::ImageRgba8(buffer);
+        img.apply_orientation(orientation);
+        out.push((img, Duration::from_millis(ms)));
     }
     Ok(AnimFrames::new(out))
 }
@@ -414,12 +431,18 @@ pub fn load_gif_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     use image::codecs::gif::GifDecoder;
 
     let file = std::fs::File::open(path).map_err(LoadError::Io)?;
-    let decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| match e {
+    let mut decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
 
-    collect_budgeted(path, decoder.into_frames(), FrameBudget::default())
+    collect_budgeted(
+        path,
+        decoder.into_frames(),
+        FrameBudget::default(),
+        orientation,
+    )
 }
 
 /// Load an animated WebP from `path`, returning all frames with their display durations.
@@ -434,7 +457,7 @@ pub fn load_webp_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     use image::codecs::webp::WebPDecoder;
 
     let file = std::fs::File::open(path).map_err(LoadError::Io)?;
-    let decoder = WebPDecoder::new(BufReader::new(file)).map_err(|e| match e {
+    let mut decoder = WebPDecoder::new(BufReader::new(file)).map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
@@ -443,7 +466,14 @@ pub fn load_webp_anim_frames(path: &Path) -> Result<AnimFrames, LoadError> {
         return Err(LoadError::UnsupportedFormat);
     }
 
-    collect_budgeted(path, decoder.into_frames(), FrameBudget::default())
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+
+    collect_budgeted(
+        path,
+        decoder.into_frames(),
+        FrameBudget::default(),
+        orientation,
+    )
 }
 
 /// Load an animated PNG (APNG) from `path`, returning all frames with their display durations.
@@ -458,7 +488,7 @@ pub fn load_apng_frames(path: &Path) -> Result<AnimFrames, LoadError> {
     use image::codecs::png::PngDecoder;
 
     let file = std::fs::File::open(path).map_err(LoadError::Io)?;
-    let decoder = PngDecoder::new(BufReader::new(file)).map_err(|e| match e {
+    let mut decoder = PngDecoder::new(BufReader::new(file)).map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
@@ -472,12 +502,19 @@ pub fn load_apng_frames(path: &Path) -> Result<AnimFrames, LoadError> {
         return Err(LoadError::UnsupportedFormat);
     }
 
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+
     let apng = decoder.apng().map_err(|e| match e {
         ImageError::IoError(io_err) => LoadError::Io(io_err),
         other => LoadError::Decode(other),
     })?;
 
-    collect_budgeted(path, apng.into_frames(), FrameBudget::default())
+    collect_budgeted(
+        path,
+        apng.into_frames(),
+        FrameBudget::default(),
+        orientation,
+    )
 }
 
 /// Load an animated AVIF sequence from `path`.

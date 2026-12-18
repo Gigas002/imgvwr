@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### libimgvwr
 
+#### Added
+
+- automatic EXIF orientation handling when decoding still and animated images
+
 #### Changed
 
 - directory image lists are now sorted naturally (case-insensitive ASCII, numeric runs compared numerically without overflow, deterministic byte-order tiebreaker)

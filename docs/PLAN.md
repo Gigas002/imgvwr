@@ -154,7 +154,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 #### 2. Core library (`libimgvwr`) & codecs
 
 - [x] 2.1 Zero-dependency case-insensitive natural sort in `libimgvwr::navigator`.
-- [ ] 2.2 Automatic EXIF/container orientation in `libimgvwr::loader`.
+- [x] 2.2 Automatic EXIF/container orientation in `libimgvwr::loader`.
 - [ ] 2.3 Replace `dav1d` + `mp4parse` with pure-Rust `zenavif 0.2` for `avif` and `avif-anim`.
 - [ ] 2.4 Headless viewer session (`libimgvwr::session`) owning media loading, animation
       ticking, skip-broken-file navigation, deletion, and action dispatch.
@@ -196,5 +196,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 ### Rework Progress
 
 - 2.1: zero-dependency case-insensitive ASCII natural sort (`natural_cmp`) in `libimgvwr::navigator` with deterministic byte-order tiebreaker; verified strict total order over 8000 triples, all gates and `stress.sh 20` pass.
+- 2.2: automatic EXIF orientation applied via `image::ImageDecoder::orientation()` + `DynamicImage::apply_orientation()` for stills and animations (`jxl` 0.8 already defaults `adjust_orientation = true`); verified all 8 EXIF orientations on PNG + 90° CW JPEG, all gates and `stress.sh 20` pass.
 
 

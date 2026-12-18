@@ -596,10 +596,119 @@ fn oversized_gif_animation_keeps_only_its_first_frame() {
     };
     let path = Path::new("test.gif");
     // Room for two 10×10 RGBA frames: the third is over budget.
-    let anim = collect_budgeted(path, frames(), FrameBudget::with_limit(800)).unwrap();
+    let anim = collect_budgeted(
+        path,
+        frames(),
+        FrameBudget::with_limit(800),
+        Orientation::NoTransforms,
+    )
+    .unwrap();
     assert_eq!(anim.frames.len(), 1);
-    let anim = collect_budgeted(path, frames(), FrameBudget::with_limit(1200)).unwrap();
+    let anim = collect_budgeted(
+        path,
+        frames(),
+        FrameBudget::with_limit(1200),
+        Orientation::NoTransforms,
+    )
+    .unwrap();
     assert_eq!(anim.frames.len(), 3);
+}
+
+#[cfg(any(feature = "png", feature = "jpeg"))]
+fn exif_orientation_tiff(orientation: u16) -> Vec<u8> {
+    let mut tiff = Vec::with_capacity(26);
+    tiff.extend_from_slice(b"II"); // little-endian TIFF
+    tiff.extend_from_slice(&42u16.to_le_bytes());
+    tiff.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
+    tiff.extend_from_slice(&1u16.to_le_bytes()); // 1 IFD entry
+    tiff.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
+    tiff.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+    tiff.extend_from_slice(&1u32.to_le_bytes()); // count = 1
+    tiff.extend_from_slice(&orientation.to_le_bytes());
+    tiff.extend_from_slice(&0u16.to_le_bytes()); // value padding
+    tiff.extend_from_slice(&0u32.to_le_bytes()); // next IFD offset = 0
+    tiff
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn load_png_applies_exif_orientation() {
+    use image::ImageEncoder;
+    use image::codecs::png::PngEncoder;
+    use image::{Rgba, RgbaImage};
+
+    // 3×2 image with four distinct corner colours so every orientation is unique:
+    //   (0,0)=R  (1,0)=W  (2,0)=G
+    //   (0,1)=B  (1,1)=K  (2,1)=Y
+    let mut base = RgbaImage::new(3, 2);
+    let r = Rgba([255, 0, 0, 255]);
+    let w = Rgba([255, 255, 255, 255]);
+    let g = Rgba([0, 255, 0, 255]);
+    let b = Rgba([0, 0, 255, 255]);
+    let k = Rgba([0, 0, 0, 255]);
+    let y = Rgba([255, 255, 0, 255]);
+    base.put_pixel(0, 0, r);
+    base.put_pixel(1, 0, w);
+    base.put_pixel(2, 0, g);
+    base.put_pixel(0, 1, b);
+    base.put_pixel(1, 1, k);
+    base.put_pixel(2, 1, y);
+
+    for tag in 1u16..=8 {
+        let mut bytes = Vec::new();
+        let mut enc = PngEncoder::new(&mut bytes);
+        enc.set_exif_metadata(exif_orientation_tiff(tag)).unwrap();
+        enc.write_image(base.as_raw(), 3, 2, image::ExtendedColorType::Rgba8)
+            .unwrap();
+
+        let mut tmp = Builder::new().suffix(".png").tempfile().unwrap();
+        tmp.write_all(&bytes).unwrap();
+        let loaded = load(tmp.path()).unwrap();
+
+        let mut expected = DynamicImage::ImageRgba8(base.clone());
+        expected.apply_orientation(Orientation::from_exif(tag as u8).unwrap());
+        let expected = Bitmap::from_image(expected);
+
+        assert_eq!(loaded, expected, "EXIF orientation {tag} mismatch");
+    }
+}
+
+#[cfg(feature = "jpeg")]
+#[test]
+fn load_jpeg_applies_exif_orientation_90_cw() {
+    use image::ImageEncoder;
+    use image::codecs::jpeg::JpegEncoder;
+    use image::{Rgb, RgbImage};
+
+    // 16×8 image: top-left quadrant red, rest blue. With EXIF orientation 6
+    // (90° CW), dimensions become 8×16 and red moves to the top-right quadrant.
+    let mut img = RgbImage::from_pixel(16, 8, Rgb([0, 0, 255]));
+    for py in 0..4 {
+        for px in 0..8 {
+            img.put_pixel(px, py, Rgb([255, 0, 0]));
+        }
+    }
+    let mut bytes = Vec::new();
+    let mut enc = JpegEncoder::new_with_quality(&mut bytes, 100);
+    enc.set_exif_metadata(exif_orientation_tiff(6)).unwrap();
+    enc.write_image(img.as_raw(), 16, 8, image::ExtendedColorType::Rgb8)
+        .unwrap();
+
+    let mut tmp = Builder::new().suffix(".jpg").tempfile().unwrap();
+    tmp.write_all(&bytes).unwrap();
+    let loaded = load(tmp.path()).unwrap();
+
+    assert_eq!((loaded.width, loaded.height), (8, 16));
+    let top_right = loaded.pixel(6, 2);
+    let top_left = loaded.pixel(1, 2);
+    assert!(
+        top_right[0] > 200 && top_right[2] < 40,
+        "expected red at top-right, got {top_right:?}"
+    );
+    assert!(
+        top_left[2] > 200 && top_left[0] < 40,
+        "expected blue at top-left, got {top_left:?}"
+    );
 }
 
 #[cfg(feature = "jxl")]
