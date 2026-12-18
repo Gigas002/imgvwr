@@ -12,7 +12,7 @@ fn to_vello_color(c: Color) -> VelloColor {
     VelloColor::from_rgba8(c.r, c.g, c.b, c.a)
 }
 
-use crate::readback::read_texture;
+use crate::readback::ReadbackStaging;
 use crate::scene::SourceCache;
 #[cfg(feature = "dmabuf")]
 use crate::swapchain::{PresentError, SwapchainState};
@@ -60,6 +60,7 @@ pub struct GpuContext {
     scene: Scene,
     source: SourceCache,
     target: Option<wgpu::Texture>,
+    readback: ReadbackStaging,
     #[cfg(feature = "dmabuf")]
     swapchain: Option<SwapchainState>,
 }
@@ -107,6 +108,7 @@ impl GpuContext {
             scene: Scene::new(),
             source: SourceCache::default(),
             target: None,
+            readback: ReadbackStaging::default(),
             #[cfg(feature = "dmabuf")]
             swapchain,
         })
@@ -238,15 +240,16 @@ impl GpuContext {
         )
     }
 
-    pub(crate) fn read_target(&self) -> Vec<u8> {
+    pub(crate) fn read_target_into(&mut self, dst: &mut [u8]) {
         let target = self.target.as_ref().expect("render_to_target ran first");
-        read_texture(
+        self.readback.read_into(
             &self.device,
             &self.queue,
             target,
             target.width(),
             target.height(),
-        )
+            dst,
+        );
     }
 
     /// Render `src` and present it to the Wayland Vulkan swapchain.
@@ -320,9 +323,11 @@ impl GpuContext {
     }
 }
 
-/// Render `src` over `background` on the GPU and read back a `dst_w × dst_h`
-/// premultiplied ARGB8888 pixel buffer.
-pub fn render(
+/// Render `src` over `background` on the GPU and read back directly into `dst`
+/// (Wayland premultiplied ARGB8888, `dst_w × dst_h × 4` bytes), reusing the
+/// internal staging buffer across same-size frames.
+#[allow(clippy::too_many_arguments)]
+pub fn render_into(
     src: Image<'_>,
     viewport: &View,
     dst_w: u32,
@@ -330,7 +335,13 @@ pub fn render(
     filter: FilterMethod,
     background: Color,
     gpu: &mut GpuContext,
-) -> Vec<u8> {
+    dst: &mut [u8],
+) {
+    assert_eq!(
+        dst.len(),
+        dst_w as usize * dst_h as usize * 4,
+        "destination slice length must match dst_w * dst_h * 4"
+    );
     let rendered = gpu.render_to_target(
         src,
         viewport,
@@ -340,15 +351,31 @@ pub fn render(
         to_vello_color(background),
     );
     match rendered {
-        Ok(()) => gpu.read_target(),
+        Ok(()) => gpu.read_target_into(dst),
         Err(e) => {
             tracing::error!(error = %e, "vello render failed");
             let bg = background.to_premul_bgra8();
-            let mut out = vec![0u8; (dst_w * dst_h * 4) as usize];
-            for px in out.as_chunks_mut::<4>().0 {
+            for px in dst.as_chunks_mut::<4>().0 {
                 px.copy_from_slice(&bg);
             }
-            out
         }
     }
+}
+
+/// Render `src` over `background` on the GPU and read back a newly allocated
+/// `dst_w × dst_h` premultiplied ARGB8888 pixel buffer.
+pub fn render(
+    src: Image<'_>,
+    viewport: &View,
+    dst_w: u32,
+    dst_h: u32,
+    filter: FilterMethod,
+    background: Color,
+    gpu: &mut GpuContext,
+) -> Vec<u8> {
+    let mut out = vec![0u8; (dst_w * dst_h * 4) as usize];
+    render_into(
+        src, viewport, dst_w, dst_h, filter, background, gpu, &mut out,
+    );
+    out
 }

@@ -32,15 +32,17 @@ struct SwShm(SwRenderer);
 impl Renderer for SwShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels = self.0.render(
-            frame.image,
-            &frame.view,
-            w,
-            h,
-            frame.filter,
-            frame.background,
-        );
-        window.present(&pixels, w, h)
+        window.present_with(w, h, &mut |dst| {
+            self.0.render_into(
+                frame.image,
+                &frame.view,
+                w,
+                h,
+                frame.filter,
+                frame.background,
+                dst,
+            );
+        })
     }
 }
 
@@ -58,15 +60,17 @@ struct VelloCpuShm(VelloCpuRenderer);
 impl Renderer for VelloCpuShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels = self.0.render(
-            frame.image,
-            &frame.view,
-            w,
-            h,
-            frame.filter,
-            frame.background,
-        );
-        window.present(&pixels, w, h)
+        window.present_with(w, h, &mut |dst| {
+            self.0.render_into(
+                frame.image,
+                &frame.view,
+                w,
+                h,
+                frame.filter,
+                frame.background,
+                dst,
+            );
+        })
     }
 }
 
@@ -84,16 +88,18 @@ struct GpuShm(GpuContext);
 impl Renderer for GpuShm {
     fn draw(&mut self, frame: &FrameVm<'_>, window: &mut dyn Window) -> io::Result<()> {
         let (w, h) = frame.size;
-        let pixels = imgvwr_render_gpu::render(
-            frame.image,
-            &frame.view,
-            w,
-            h,
-            frame.filter,
-            frame.background,
-            &mut self.0,
-        );
-        window.present(&pixels, w, h)
+        window.present_with(w, h, &mut |dst| {
+            imgvwr_render_gpu::render_into(
+                frame.image,
+                &frame.view,
+                w,
+                h,
+                frame.filter,
+                frame.background,
+                &mut self.0,
+                dst,
+            );
+        })
     }
 }
 

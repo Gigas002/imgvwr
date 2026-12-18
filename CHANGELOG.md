@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 
 - split `imgvwr-gui-ui` into dedicated renderer crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`)
 - renamed Cargo feature `gpu-gles` to `gpu-egl` and strictly separated `wgpu/vulkan` and `wgpu/gles` backends into `vulkan/` and `egl/` modules; added optional `cpu-vello` feature (`vello_cpu`)
+- SHM render paths (`sw`, `vello_cpu`, GPU readback) now write directly into the free `wl_shm` buffer without per-frame `Vec` allocations or extra copies, and GPU readback reuses its `wgpu` staging buffer across same-size frames
 
 #### Fixed
 

@@ -198,8 +198,14 @@ impl Window for FakeWindow<'_> {
         self.titles.push(title.to_owned());
     }
 
-    fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> io::Result<()> {
-        assert_eq!(pixels.len(), width as usize * height as usize * 4);
+    fn present_with(
+        &mut self,
+        width: u32,
+        height: u32,
+        draw: &mut dyn FnMut(&mut [u8]),
+    ) -> io::Result<()> {
+        let mut buf = vec![0u8; width as usize * height as usize * 4];
+        draw(&mut buf);
         self.presented.push((width, height));
         Ok(())
     }
@@ -234,6 +240,6 @@ impl Renderer for FakeRenderer {
             size: frame.size,
         });
         let (w, h) = frame.size;
-        window.present(&vec![0; w as usize * h as usize * 4], w, h)
+        window.present_with(w, h, &mut |dst| dst.fill(0))
     }
 }

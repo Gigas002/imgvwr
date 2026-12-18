@@ -317,20 +317,21 @@ impl WaylandContext {
         })
     }
 
-    /// Write `pixels` (ARGB8888, `w × h × 4` bytes) into a free SHM buffer,
-    /// commit it, and ask for a frame callback.
+    /// Render directly into a free SHM buffer (`w × h × 4` bytes, premultiplied
+    /// little-endian ARGB8888), commit it, and request a frame callback.
     ///
-    /// Call it only when [`WaylandContext::ready_for_frame`] is true: until
-    /// the compositor signals the callback, another frame would never be
-    /// shown (for example while the window is on a hidden workspace).
-    pub fn commit_frame(&mut self, pixels: &[u8], w: u32, h: u32) -> io::Result<()> {
+    /// Avoids allocating an intermediate pixel `Vec` and copying it into the
+    /// shared-memory pool on every frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if the pool cannot be created, `wl_surface` is
+    /// unavailable, or flushing the Wayland socket fails.
+    pub fn commit_frame_with<F>(&mut self, w: u32, h: u32, draw: F) -> io::Result<()>
+    where
+        F: FnOnce(&mut [u8]),
+    {
         let frame_len = w as usize * h as usize * 4;
-        if pixels.len() != frame_len {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "pixel buffer does not match the frame size",
-            ));
-        }
         if self.shm.as_ref().is_none_or(|b| b.size != (w, h)) {
             // Free the old buffers before mapping the new ones.
             self.shm = None;
@@ -348,7 +349,7 @@ impl WaylandContext {
         };
 
         let shm = self.shm.as_mut().expect("buffers were just created");
-        shm.pool.as_mut_slice()[slot * frame_len..][..frame_len].copy_from_slice(pixels);
+        draw(&mut shm.pool.as_mut_slice()[slot * frame_len..][..frame_len]);
 
         let surface = self
             .state
@@ -361,6 +362,23 @@ impl WaylandContext {
         self.state.shm_busy[slot] = true;
         self.state.frame_pending = true;
         self.flush()
+    }
+
+    /// Write `pixels` (ARGB8888, `w × h × 4` bytes) into a free SHM buffer,
+    /// commit it, and ask for a frame callback.
+    ///
+    /// Call it only when [`WaylandContext::ready_for_frame`] is true: until
+    /// the compositor signals the callback, another frame would never be
+    /// shown (for example while the window is on a hidden workspace).
+    pub fn commit_frame(&mut self, pixels: &[u8], w: u32, h: u32) -> io::Result<()> {
+        let frame_len = w as usize * h as usize * 4;
+        if pixels.len() != frame_len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "pixel buffer does not match the frame size",
+            ));
+        }
+        self.commit_frame_with(w, h, |dst| dst.copy_from_slice(pixels))
     }
 
     fn create_shm_buffers(&self, w: u32, h: u32) -> io::Result<ShmBuffers> {

@@ -16,6 +16,6 @@ pub mod swapchain;
 pub mod vulkan;
 
 #[cfg(any(feature = "vulkan", feature = "egl"))]
-pub use context::{GpuContext, GpuError, render};
+pub use context::{GpuContext, GpuError, render, render_into};
 #[cfg(feature = "dmabuf")]
 pub use swapchain::PresentError;

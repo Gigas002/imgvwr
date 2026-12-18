@@ -45,14 +45,20 @@ pub trait Window {
     fn close(&mut self);
     /// Sets the title.
     fn set_title(&mut self, title: &str);
-    /// Commits `pixels`, a `width × height` ARGB8888 frame, to shared memory. (The
-    /// dmabuf build presents on its swapchain instead.)
+    /// Renders a `width × height` premultiplied ARGB8888 frame directly into a
+    /// free shared-memory buffer via `draw` and commits it. (The dmabuf build
+    /// presents on its swapchain instead.)
     ///
     /// # Errors
     ///
     /// When the buffer can't be made or committed.
     #[cfg_attr(feature = "dmabuf", allow(dead_code))]
-    fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> io::Result<()>;
+    fn present_with(
+        &mut self,
+        width: u32,
+        height: u32,
+        draw: &mut dyn FnMut(&mut [u8]),
+    ) -> io::Result<()>;
 }
 
 /// Draws frames onto a window.
@@ -102,8 +108,13 @@ impl Window for WaylandContext {
         WaylandContext::set_title(self, title);
     }
 
-    fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> io::Result<()> {
-        self.commit_frame(pixels, width, height)
+    fn present_with(
+        &mut self,
+        width: u32,
+        height: u32,
+        draw: &mut dyn FnMut(&mut [u8]),
+    ) -> io::Result<()> {
+        self.commit_frame_with(width, height, draw)
     }
 }
 

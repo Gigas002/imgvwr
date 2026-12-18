@@ -168,7 +168,7 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - [x] 3.2 Fix premultiplied alpha in `imgvwr-render-sw` and mip halving, and unify
       configurable background color (`window.background` / `--background`, default `#000000`)
       across all paths.
-- [ ] 3.3 Zero-copy SHM (`render_into(&mut [u8])`) + reusable GPU staging buffer, measured
+- [x] 3.3 Zero-copy SHM (`render_into(&mut [u8])`) + reusable GPU staging buffer, measured
       before/after with `scripts/measure.py`.
 - [ ] 3.4 Benchmark spike (`vello` vs `vello_gpu`, `sw` vs `vello_cpu` on 24 MP & 96 MP
       images), lock chosen GPU engine and default CPU rasterizer, and add runtime
@@ -201,5 +201,6 @@ frontend-owned fd polling, fractional/integer HiDPI, key repeat, and `wp_cursor_
 - 2.4: moved format-extension dispatch (`loader::load_media`), animation playback (`ImageHolder`), broken-file skipping, deletion, and repeat-safe action handling into `libimgvwr::session::Session`; `ViewerScreen` now only translates platform input and holds display options; all gates and `stress.sh 20` pass.
 - 3.1: replaced `imgvwr-gui-ui` with 4 dedicated crates (`imgvwr-render`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`); renamed `gpu-gles` → `gpu-egl` and verified via `cargo tree` that `gpu-vulkan` compiles only `ash` and `gpu-egl` compiles only `glow`/`khronos-egl`; `7 crates follow docs/CRATES.md`, `cargo deny check`, all gates, and `stress.sh 20` (20 × 7 binaries) pass.
 - 3.2: fixed premultiplied alpha in `imgvwr-render::mip::halve`, `imgvwr-render-sw` resampling/compositing, and `imgvwr-render-gpu::readback` (verified all three regression tests failed before the fix); added unified `window.background` / `--background` (default `#000000`, supporting `#RRGGBB`, `#RRGGBBAA`, `transparent`) across all paths; all gates and `stress.sh 20` pass.
+- 3.3: switched SHM rendering to zero-copy `Window::present_with` / `WaylandContext::commit_frame_with` + `render_into(&mut [u8])` and reused `wgpu` readback staging buffer across same-size frames; `scripts/measure.py` (10 runs, 60 panning frames at 1920×1080 on 24 MP): 442.95 ms → 361.48 ms median (-18.4 %). All gates pass.
 
 
