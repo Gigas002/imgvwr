@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 
 - automatic EXIF orientation handling when decoding still and animated images
 - `libimgvwr::loader::load_media` and `libimgvwr::session::Session` owning media format dispatch, broken-file skipping, animation playback, deletion, and key-repeat-safe action handling headlessly
+- `libimgvwr::async_loader::AsyncLoader` background decode worker with stale-request cancellation and bounded neighbor prefetch cache
 
 #### Changed
 
@@ -22,6 +23,7 @@ All notable changes to this project will be documented in this file.
 
 - configurable `window.background` / `--background` color (`#RRGGBB`, `#RRGGBBAA`, or `transparent`; default `#000000`) unified across software, `vello_cpu`, GPU SHM readback, and Vulkan `dmabuf` swapchain paths
 - runtime renderer selection via `window.renderer` / `--renderer` (`auto`, `sw`, `vello-cpu`, `vulkan`, `egl`; default `auto`)
+- off-thread image decoding woken via `eventfd` and configurable bounded neighbor prefetch (`viewer.prefetch` / `--prefetch`, default `true`)
 
 #### Changed
 

@@ -22,6 +22,7 @@ pub(crate) struct AppSettings {
     pub(crate) max_scale: f32,
     pub(crate) scale_step: f32,
     pub(crate) filter: renderer::FilterMethod,
+    pub(crate) prefetch: bool,
     pub(crate) keybind_map: KeybindMap,
     pub(crate) key_left: Key,
     pub(crate) key_right: Key,
@@ -70,6 +71,7 @@ impl AppSettings {
                     .or(viewer.filter_method.as_ref())
                     .unwrap_or(&FilterMethod::Nearest),
             ),
+            prefetch: cli.prefetch.or(viewer.prefetch).unwrap_or(true),
             keybind_map: build_keybind_map(&keybindings, problems),
             key_left: Key(keysym_from_str("Left").expect("Left keysym must resolve")),
             key_right: Key(keysym_from_str("Right").expect("Right keysym must resolve")),

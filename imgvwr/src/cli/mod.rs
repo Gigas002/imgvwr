@@ -49,6 +49,10 @@ pub struct Cli {
     #[arg(long)]
     pub filter_method: Option<FilterMethod>,
 
+    /// Speculatively decode previous and next images in the background.
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    pub prefetch: Option<bool>,
+
     #[arg(long)]
     pub log_level: Option<String>,
 }

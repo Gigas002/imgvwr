@@ -10,8 +10,10 @@ May depend on: no workspace crate; restricted libraries: `image`
 
 | Module | What |
 | ------ | ---- |
-| `loader` | `load`, the animation loaders (`load_gif_frames`, ...): decoding into RGBA `Bitmap`s, with memory limits |
-| `navigator` | `Navigator`: the images given, in order, with their folders' images |
+| `loader` | `load`, `load_media`, and the animation loaders (`load_gif_frames`, ...): decoding into RGBA `Bitmap`s, with EXIF orientation and memory limits |
+| `async_loader` | `AsyncLoader`: background decode worker with stale-request cancellation and a bounded neighbor prefetch cache |
+| `navigator` | `Navigator`: natural-sorted images given, in order, with their folders' images |
+| `session` | `Session`: headless viewer session owning media dispatch, broken-file skipping, animation ticking, deletion, and repeat-safe action handling |
 | `viewport` | `ViewportState`: scale, offset, rotation; zooming at the pointer, panning |
 | `keybinds` | `KeybindMap`, `Key`, `Action`: what a key does |
 | `clock` | The `Clock` port: `SystemClock`, and `ManualClock` for tests |

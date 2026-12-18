@@ -4,6 +4,7 @@
 //! headless viewer sessions, and the ports a frontend is tested through (`clock`, `files`).
 //! Decoded images come out as RGBA [`loader::Bitmap`]s.
 
+pub mod async_loader;
 pub mod clock;
 pub mod files;
 pub mod keybinds;

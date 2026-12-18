@@ -18,6 +18,24 @@ fn defaults_resolve_without_problems() {
     assert_eq!(s.log_level, "warn");
     assert_eq!(s.background, renderer::Color::BLACK);
     assert_eq!(s.renderer, RendererChoice::Auto);
+    assert!(s.prefetch);
+}
+
+#[test]
+fn prefetch_can_be_disabled_via_config_or_cli() {
+    let mut cfg = Config::default();
+    cfg.viewer.as_mut().unwrap().prefetch = Some(false);
+    let (s, problems) = resolve(&[], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(!s.prefetch);
+
+    let (s, problems) = resolve(&["--prefetch=true"], &cfg);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(s.prefetch);
+
+    let (s, problems) = resolve(&["--prefetch=false"], &Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(!s.prefetch);
 }
 
 #[test]

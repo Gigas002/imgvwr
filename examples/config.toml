@@ -44,6 +44,10 @@ scale_step = 0.08
 # "catmull_rom" and "lanczos3" bicubic.
 filter_method = "nearest"
 
+# Speculatively decode the previous and next images on a background thread
+# (bounded memory cache) for instant navigation.
+prefetch = true
+
 # ── Keybindings ───────────────────────────────────────────────────────────────
 # Requires feature "keybinds". When the feature is disabled these values are
 # ignored and the built-in defaults below are always used.

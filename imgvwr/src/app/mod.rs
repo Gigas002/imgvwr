@@ -272,6 +272,8 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn Error>> {
         !settings.background.is_opaque(),
     )?;
 
+    let mut decoder = ui::EventFdDecoder::new(settings.prefetch)?;
+
     ui::run(
         &mut screen,
         Ports {
@@ -279,6 +281,7 @@ pub fn run(settings: AppSettings) -> Result<(), Box<dyn Error>> {
             renderer: &mut *renderer,
             clock: &clock,
             files: &RealFiles,
+            decoder: Some(&mut decoder),
         },
     )?;
     Ok(())

@@ -1,18 +1,23 @@
 //! The viewer's loop: [`run`] drives the screen from a [`Window`] (its input, size and frame
-//! pacing), a [`Clock`] for animations, [`Files`] for deleting, and a [`Renderer`] that
-//! draws the frame, all injected, so the loop is tested without a compositor, a GPU, a
-//! disk or waiting.
+//! pacing), a [`Clock`] for animations, [`Files`] for deleting, a [`Renderer`] that
+//! draws the frame, and an optional [`AsyncDecoder`] for off-thread decoding and prefetching —
+//! all injected, so the loop is tested without a compositor, a GPU, a disk or waiting.
 //!
-//! It sleeps until input, the compositor's frame callback or the next animation frame. A
-//! change is drawn only when the compositor is ready for a frame; until then it is owed.
+//! It sleeps in `rustix::event::poll` until input, a background decode completion (`eventfd`),
+//! the compositor's frame callback, or the next animation frame. A change is drawn only when
+//! the compositor is ready for a frame; until then it is owed.
 
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use imgvwr_wayland::{InputEvent, WaylandContext};
+use libimgvwr::async_loader::{AsyncLoader, ReadyLoad, RequestOutcome};
 use libimgvwr::clock::Clock;
 use libimgvwr::files::Files;
+use rustix::event::{EventfdFlags, eventfd};
 use tracing::debug;
 
 use crate::screens::viewer::ViewerScreen;
@@ -63,6 +68,82 @@ fn poll_wayland(
     }
 
     wayland.dispatch_pending()
+}
+
+/// Background image decoder port injected into [`run`].
+pub trait AsyncDecoder {
+    /// Optional file descriptor that becomes readable when a background decode
+    /// completes so the frontend poller wakes immediately.
+    fn wake_fd(&self) -> Option<BorrowedFd<'_>>;
+    /// Drain any pending wake signal after polling.
+    fn clear_wake(&self);
+    /// Request `path` as the active image (cache hit or background decode).
+    fn request_current(&mut self, path: PathBuf) -> RequestOutcome;
+    /// Cancel any in-flight active decode request.
+    fn cancel_current(&mut self);
+    /// Update the adjacent neighbor paths to retain and speculatively decode.
+    fn schedule_prefetch(&mut self, neighbors: &[PathBuf]);
+    /// Drop `path` from the neighbor cache (e.g. after deletion).
+    fn invalidate(&mut self, path: &Path);
+    /// Drain completed background decodes without blocking.
+    fn poll_ready(&mut self) -> Option<ReadyLoad>;
+}
+
+/// Production [`AsyncDecoder`] pairing [`AsyncLoader`] with a Linux `eventfd`
+/// so completed decodes wake [`poll_wayland`] with zero polling latency.
+pub struct EventFdDecoder {
+    loader: AsyncLoader,
+    wake_fd: Arc<OwnedFd>,
+}
+
+impl EventFdDecoder {
+    /// Spawn a background decode worker wired to a non-blocking `eventfd`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if creating the `eventfd` fails.
+    pub fn new(prefetch: bool) -> io::Result<Self> {
+        let fd = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
+        let wake_fd = Arc::clone(&fd);
+        let loader = AsyncLoader::new(prefetch, move || {
+            let _ = rustix::io::write(&*wake_fd, &1u64.to_ne_bytes());
+        });
+        Ok(Self {
+            loader,
+            wake_fd: fd,
+        })
+    }
+}
+
+impl AsyncDecoder for EventFdDecoder {
+    fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
+        Some(self.wake_fd.as_fd())
+    }
+
+    fn clear_wake(&self) {
+        let mut buf = [0u8; 8];
+        let _ = rustix::io::read(&*self.wake_fd, &mut buf);
+    }
+
+    fn request_current(&mut self, path: PathBuf) -> RequestOutcome {
+        self.loader.request_current(path)
+    }
+
+    fn cancel_current(&mut self) {
+        self.loader.cancel_current();
+    }
+
+    fn schedule_prefetch(&mut self, neighbors: &[PathBuf]) {
+        self.loader.schedule_prefetch(neighbors);
+    }
+
+    fn invalidate(&mut self, path: &Path) {
+        self.loader.invalidate(path);
+    }
+
+    fn poll_ready(&mut self) -> Option<ReadyLoad> {
+        self.loader.poll_ready()
+    }
 }
 
 /// The window the viewer shows in.
@@ -174,6 +255,8 @@ pub struct Ports<'a> {
     pub clock: &'a dyn Clock,
     /// Where images are deleted.
     pub files: &'a dyn Files,
+    /// Optional background decoder; when `None`, navigation decodes synchronously.
+    pub decoder: Option<&'a mut dyn AsyncDecoder>,
 }
 
 /// Runs until the window is closed or the user quits.
@@ -187,8 +270,12 @@ pub fn run(screen: &mut ViewerScreen, ports: Ports<'_>) -> io::Result<()> {
         renderer,
         clock,
         files,
+        mut decoder,
     } = ports;
     window.set_title(&screen.title());
+    if let Some(dec) = decoder.as_deref_mut() {
+        screen.prime_prefetch(dec);
+    }
 
     // A frame is owed but the compositor has not asked for one yet.
     let mut redraw_pending = false;
@@ -205,16 +292,34 @@ pub fn run(screen: &mut ViewerScreen, ports: Ports<'_>) -> io::Result<()> {
         } else {
             screen.next_frame_in(clock.now())
         };
-        window.wait(timeout, &[])?;
+        let extra_fds: Vec<BorrowedFd<'_>> = decoder
+            .as_deref()
+            .and_then(AsyncDecoder::wake_fd)
+            .into_iter()
+            .collect();
+        window.wait(timeout, &extra_fds)?;
 
         let events = window.take_events();
         let mut dirty = window.take_redraw() || redraw_pending;
         let mut any_navigated = false;
 
+        if let Some(dec) = decoder.as_deref_mut() {
+            dec.clear_wake();
+            let outcome = screen.poll_async(dec, clock.now());
+            dirty |= outcome.dirty;
+            any_navigated |= outcome.navigated;
+            if outcome.quit {
+                window.close();
+            }
+        }
+
         dirty |= screen.tick(clock.now());
 
         for event in events {
-            let outcome = screen.event(event, window.size(), clock.now(), files);
+            let outcome = match decoder.as_deref_mut() {
+                Some(dec) => screen.event_async(event, window.size(), clock.now(), files, dec),
+                None => screen.event(event, window.size(), clock.now(), files),
+            };
             dirty |= outcome.dirty;
             any_navigated |= outcome.navigated;
             if outcome.quit {

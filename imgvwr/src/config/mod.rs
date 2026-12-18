@@ -137,6 +137,7 @@ impl Config {
                 max_scale: o.max_scale.or(b.max_scale),
                 scale_step: o.scale_step.or(b.scale_step),
                 filter_method: o.filter_method.or(b.filter_method),
+                prefetch: o.prefetch.or(b.prefetch),
             }),
             keybindings: merge_section(base.keybindings, overlay.keybindings, |b, o| Keybindings {
                 quit: o.quit.or(b.quit),
@@ -217,6 +218,7 @@ pub struct Viewer {
     pub max_scale: Option<f32>,
     pub scale_step: Option<f32>,
     pub filter_method: Option<FilterMethod>,
+    pub prefetch: Option<bool>,
 }
 
 impl Default for Viewer {
@@ -226,6 +228,7 @@ impl Default for Viewer {
             max_scale: Some(100.0),
             scale_step: Some(0.08),
             filter_method: Some(FilterMethod::Nearest),
+            prefetch: Some(true),
         }
     }
 }

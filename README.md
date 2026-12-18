@@ -111,6 +111,7 @@ default) instead of being silently ignored.
 | `--max-scale <FLOAT>`              | Maximum zoom factor (e.g. `100.0`)                                           |
 | `--scale-step <FLOAT>`             | Zoom step per scroll notch (e.g. `0.1`)                                      |
 | `--filter-method <METHOD>`         | Scaling filter: `nearest`, `triangle`, `catmull-rom`, `gaussian`, `lanczos3` |
+| `--prefetch [true\|false]`         | Speculatively decode previous/next images in the background (default `true`) |
 | `--log-level <LEVEL>`              | Log level: `error`, `warn`, `info`, `debug`, `trace`                         |
 | `-h, --help`                       | Print help                                                                   |
 
