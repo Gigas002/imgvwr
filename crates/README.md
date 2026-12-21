@@ -48,7 +48,7 @@ flowchart TD
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
 | `imgvwr-core` |  |  | `image` |
-| `imgvwr-wayland` |  |  | `raw-window-handle`, `wayland-client`, `wayland-protocols`, `xkbcommon` |
+| `imgvwr-wayland` |  |  | `raw-window-handle`, `smithay-client-toolkit`, `wayland-client`, `wayland-protocols`, `xkbcommon` |
 | `imgvwr-render` |  |  |  |
 | `imgvwr-render-sw` | `imgvwr-render` |  |  |
 | `imgvwr-render-vello-cpu` | `imgvwr-render` |  | `vello_cpu` |
@@ -64,7 +64,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `image`, `ratatui`, `raw-window-handle`, `serde_json`, `toml`, `tracing-subscriber`, `vello_cpu`, `vello_gpu`, `wayland-client`, `wayland-protocols`, `wgpu`, `xkbcommon`
+  `clap`, `crossterm`, `dirs`, `image`, `ratatui`, `raw-window-handle`, `serde_json`, `smithay-client-toolkit`, `toml`, `tracing-subscriber`, `vello_cpu`, `vello_gpu`, `wayland-client`, `wayland-protocols`, `wgpu`, `xkbcommon`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -74,7 +74,7 @@ flowchart TD
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
 | `imgvwr-core` | Domain and use cases | Loading and decoding images and animations (the format features), natural-sorted folder navigator, viewport zoom/pan maths, key bindings, headless viewer session, the `Clock` and `Files` ports | Wayland, drawing |
-| `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: toplevel surface, outputs and HiDPI scaling, SHM pool, raw pointers for dmabuf, keyboard/repeat and pointer/cursor input as plain events, key names | decoding, rasterization, the look |
+| `imgvwr-wayland` | Platform (Wayland) | The Wayland connection (on sctk): toplevel window and decorations, outputs and HiDPI scaling, SHM buffers, raw pointers for dmabuf, keyboard/repeat and pointer/cursor input as plain events, key names | decoding, rasterization, the look |
 | `imgvwr-render` | Renderer contract | Plain rendering types (`Image`, `View`, `FilterMethod`, `Color`, `Pixels`) and shared mip-level helpers | GPU APIs, Wayland, decoding |
 | `imgvwr-render-sw` | Rasterizer (software) | Pure-Rust visible-region CPU pixel resampler with zero external graphics deps | `vello*`, `wgpu`, Wayland, decoding |
 | `imgvwr-render-vello-cpu` | Rasterizer (`vello_cpu`) | SIMD/multithreaded CPU rasterizer via `vello_cpu` | `wgpu`, Wayland, decoding |
