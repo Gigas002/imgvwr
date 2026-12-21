@@ -289,3 +289,39 @@ moved from `docs/CRATES.md` to `crates/README.md`, where the template keeps them
 rules are what that README says, so one file holds them. **Alternatives**: keep
 `docs/CRATES.md` and add a short `crates/README.md` pointing to it (two files to keep in
 step).
+
+## 2026-12-22 The Wayland window on smithay-client-toolkit
+
+**Decision** (the user, through the QA selector): `imgvwr-wayland` is built on
+`smithay-client-toolkit` 0.21 (default features off: no calloop, no xkbcommon) where it
+has a module (registry, compositor and frame callbacks, outputs, the xdg window and its
+decorations, seat and pointer, shared memory, cursor shape), and dispatches the rest raw:
+`wp_fractional_scale_v1` and `wp_viewporter` (sctk has neither), `wl_keyboard` (sctk's
+needs its xkbcommon feature and repeats keys only through calloop; imgvwr keeps its own
+repeat tracker) and `wl_buffer.release` (the two buffer slots stay imgvwr's). Globals are
+bound at sctk's highest versions: `xdg_wm_base` 6 (was 5), `wl_seat` 10 (was 9),
+`wp_cursor_shape_manager_v1` 2 (was 1); `wl_compositor` 6 as before; `wl_output` 4 and
+`zxdg_output_manager_v1` 3 are new.
+
+What changes with it:
+- **Integer scale** on compositors without `wl_compositor` 6
+  (`wl_surface.preferred_buffer_scale`): sctk takes it from the outputs the surface is on;
+  before, it stayed 1 there.
+- **Pointer**: sctk groups each `wl_pointer.frame` (and makes every event its own frame
+  before v5, as imgvwr did for scrolling).
+- **Buffers**: the pool is sctk's `RawPool` (the `shm` module and its `memfd`/`mmap` code
+  are gone); the same two slots alternate on `wl_buffer.release` as before.
+- **Decorations**: sctk's window asks for server-side decorations with the
+  `decorations` feature and `decorations = true`; otherwise no decoration object is made,
+  as before.
+- **API** (breaking for code using `imgvwr-wayland` directly): the public `shm` module is
+  removed.
+
+Checked in a headless sway at scales 1, 1.5 and 2 against the previous build, with a
+virtual pointer scrolling and dragging: the same zoom steps, offsets and screenshots.
+
+**Why**: the user's choice: less protocol code to keep (sctk does the binding, the
+configure acks, ping/pong, decorations, the frame callbacks and the pointer frames), at
+sctk's protocol versions. **Alternatives**: keeping the raw `wayland-client` code.
+**Cost**: a dependency with its own release pace; `imgvwr-wayland` no longer depends on
+rustix.
