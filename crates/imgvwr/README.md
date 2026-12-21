@@ -6,7 +6,7 @@ the viewport's maths are `libimgvwr`'s.
 
 May depend on: `libimgvwr`, `imgvwr-wayland`, `imgvwr-render`, `imgvwr-render-sw`,
 `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`; restricted libraries:
-`clap`, `toml`, `tracing-subscriber` ([docs/CRATES.md](../docs/CRATES.md)).
+`clap`, `toml`, `tracing-subscriber` ([docs/CRATES.md](../../docs/CRATES.md)).
 
 | Module | What |
 | ------ | ---- |

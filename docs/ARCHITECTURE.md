@@ -18,8 +18,8 @@ onto this repository.
 | `imgvwr-render-gpu` | Rasterizer (GPU) | GPU rasterizer over `wgpu` with separated `vulkan/` and `egl/` modules, readback, and Vulkan `dmabuf` swapchain |
 | `imgvwr` | Frontend | The binary: cli, config, settings, logger, completions, the loop and fd poller, the viewer's screen (state, view model, view) |
 
-What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
-repository root, not in `crates/` (§2).
+What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit in
+`crates/` (§2).
 
 ---
 
@@ -143,11 +143,11 @@ crates/
     src/                #   ui/ (the loop, input), screens/, widgets/
 ```
 
-Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long as
-the layers stay apart. **This repository** keeps its crates at the root, not in `crates/`:
-§0 lists them. Shared dependency versions live in `[workspace.dependencies]`, the
-workspace's own crates included; crates use `name.workspace = true`. Every crate has
-`[lints] workspace = true`.
+Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long
+as the layers stay apart. **This repository** keeps its crates in `crates/`, each in the
+folder of its name: §0 lists them. Shared dependency versions live in
+`[workspace.dependencies]`, the workspace's own crates included; crates use
+`name.workspace = true`. Every crate has `[lints] workspace = true`.
 
 ---
 

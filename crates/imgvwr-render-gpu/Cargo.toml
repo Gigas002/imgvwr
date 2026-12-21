@@ -4,7 +4,7 @@ version.workspace = true
 description = "GPU rasterizer for imgvwr with separated Vulkan and EGL backends"
 edition.workspace = true
 license.workspace = true
-readme = "../README.md"
+readme = "../../README.md"
 repository.workspace = true
 
 [features]

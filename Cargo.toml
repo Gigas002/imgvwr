@@ -1,12 +1,12 @@
 [workspace]
 members = [
-    "libimgvwr",
-    "imgvwr-wayland",
-    "imgvwr-render",
-    "imgvwr-render-sw",
-    "imgvwr-render-vello-cpu",
-    "imgvwr-render-gpu",
-    "imgvwr",
+    "crates/libimgvwr",
+    "crates/imgvwr-wayland",
+    "crates/imgvwr-render",
+    "crates/imgvwr-render-sw",
+    "crates/imgvwr-render-vello-cpu",
+    "crates/imgvwr-render-gpu",
+    "crates/imgvwr",
 ]
 resolver = "3"
 

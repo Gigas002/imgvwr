@@ -4,7 +4,7 @@ version.workspace = true
 description = "Pure-Rust software pixel rasterizer for imgvwr"
 edition.workspace = true
 license.workspace = true
-readme = "../README.md"
+readme = "../../README.md"
 repository.workspace = true
 
 [dependencies]

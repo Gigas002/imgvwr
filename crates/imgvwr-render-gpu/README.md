@@ -3,4 +3,4 @@
 GPU rasterizer for `imgvwr` over `wgpu` with strictly separated `vulkan` and `egl`
 features/modules, SHM readback, and optional Vulkan `dmabuf` swapchain presentation.
 
-May depend on: `imgvwr-render`; restricted libraries: `vello_gpu`, `wgpu` ([docs/CRATES.md](../docs/CRATES.md)).
+May depend on: `imgvwr-render`; restricted libraries: `vello_gpu`, `wgpu` ([docs/CRATES.md](../../docs/CRATES.md)).

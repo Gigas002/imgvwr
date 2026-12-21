@@ -4,7 +4,7 @@ version.workspace = true
 description = "CPU rasterizer for imgvwr powered by vello_cpu"
 edition.workspace = true
 license.workspace = true
-readme = "../README.md"
+readme = "../../README.md"
 repository.workspace = true
 
 [dependencies]

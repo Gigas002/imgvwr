@@ -258,3 +258,10 @@ stays short, well under Codex's 32 KiB and Antigravity's 24 KB per-file limits.
 **Alternatives**: a file per agent (`CLAUDE.md`, `GEMINI.md`, ...) with copied rules
 (they drift apart); a symbolic link `CLAUDE.md` → `AGENTS.md` (no place for lines only
 Claude Code needs, and Claude Code's editing tools refuse to write through it).
+
+## 2026-12-21 Crates in `crates/`
+
+**Decision**: the crates sit in `crates/`, each in the folder of its name, as in the
+template; they were at the repository root. **Why**: the user asked for it: the root keeps
+the workspace, docs and scripts apart from the crates, and the layout matches the
+template's other projects. **Alternatives**: the crates at the root (the old layout).

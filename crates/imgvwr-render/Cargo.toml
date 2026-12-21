@@ -4,7 +4,7 @@ version.workspace = true
 description = "Shared rendering contract, types, colors, and mip helpers for imgvwr"
 edition.workspace = true
 license.workspace = true
-readme = "../README.md"
+readme = "../../README.md"
 repository.workspace = true
 
 [lints]

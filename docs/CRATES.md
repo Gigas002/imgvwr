@@ -6,8 +6,7 @@ template's `scripts/check_crates.py` (the `crates` gate) checks every manifest a
 table and the diagram below. The layers and why they exist are in
 [ARCHITECTURE.md](ARCHITECTURE.md) §1 and §14; how they map onto this repository, its §0.
 
-The crates sit at the repository root, each in the folder of its name, not in
-`crates/`.
+The crates sit in `crates/`, each in the folder of its name.
 
 ## The graph
 

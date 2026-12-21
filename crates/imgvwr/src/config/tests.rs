@@ -174,7 +174,7 @@ fn an_unusable_override_is_an_error() {
 
 #[test]
 fn the_shipped_example_has_no_unknown_keys() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/config.toml");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/config.toml");
     let mut problems = Vec::new();
     Config::load(&path, &mut problems).unwrap();
     assert!(problems.is_empty(), "{problems:?}");
