@@ -9,13 +9,15 @@ Rules: `docs/ARCHITECTURE.md` §6–§8 and `docs/agents/WORKFLOW.md` (Commits, 
 
 1. Orient: `git status`, `git log`; `cargo update`, committed on its own (`chore: bump
    deps`) if `Cargo.lock` changed; `scripts/gates.sh quick` to see the starting state.
-2. Reproduce: a test in the affected module's `tests.rs` (or `tests/` for the binary) that
+2. Manual dependency upgrades worth doing (WORKFLOW.md phase 0): ask in the QA
+   selector, with pros, cons and price, before fixing.
+3. Reproduce: a test in the affected module's `tests.rs` (or `tests/` for the binary) that
    fails the way the bug report says. If it can't be reproduced, say so and stop.
-3. Fix the cause, not the symptom. Check the same mistake elsewhere
+4. Fix the cause, not the symptom. Check the same mistake elsewhere
    (ARCHITECTURE.md §8 lists the usual suspects).
-4. Prove the test: `git stash push -- <fixed files>`, test fails; `git stash pop`, passes.
-5. CHANGELOG line under `## [Unreleased]` → Fixed; docs if they described the bug.
-6. `scripts/gates.sh quick`, `scripts/stress.sh 20`, commit `fix(scope): ...` saying what
+5. Prove the test: `git stash push -- <fixed files>`, test fails; `git stash pop`, passes.
+6. CHANGELOG line under `## [Unreleased]` → Fixed; docs if they described the bug.
+7. `scripts/gates.sh quick`, `scripts/stress.sh 20`, commit `fix(scope): ...` saying what
    happened, why, and how it was verified.
-7. Full `scripts/gates.sh`; fix what it finds in new commits.
-8. Report. Don't push.
+8. Full `scripts/gates.sh`; fix what it finds in new commits.
+9. Report. Don't push.

@@ -10,7 +10,8 @@ Follow `docs/agents/WORKFLOW.md` phases 0, 2, 3, 4, 5 and 8. Read it, with
 
 1. Orient: `git status`, `git log`, `docs/PLAN.md` if present; `cargo update`, committed on
    its own (`chore: bump deps`) if `Cargo.lock` changed; `scripts/gates.sh quick` once.
-2. Clarify before building, in the QA selector (AGENTS.md rule 9), all at once: what
+2. Clarify before building, in the QA selector (AGENTS.md rule 9), all at once: manual
+   dependency upgrades worth doing, with pros, cons and price (WORKFLOW.md phase 0); what
    changes what the user gets, anything you are unsure of, any change with several
    reasonable implementations. Decide the rest and record it in `docs/DECISIONS.md`.
 3. Add a milestone to `docs/PLAN.md` (create it from `docs/templates/PLAN.md` if missing):

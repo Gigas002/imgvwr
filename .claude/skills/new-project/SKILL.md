@@ -15,7 +15,8 @@ Checklist:
 2. Ask first, in the QA selector (AGENTS.md rule 9: options with pros and cons, the
    recommended one first), all in one batch: the license (MIT, `MIT OR Apache-2.0`,
    Apache-2.0, MPL-2.0, GPL-3.0-only, or any SPDX expression), the UI (`--ui tui` or
-   `none`), and the phase 2 decisions (interface, screens, scope, platforms, external
+   `none`), manual dependency upgrades worth doing, with pros, cons and price
+   (WORKFLOW.md phase 0), and the phase 2 decisions (interface, screens, scope, platforms, external
    effects). Wait for the answers; never pick these yourself.
 3. Bootstrap: `scripts/init.sh <name> --ui <tui|none> --description "<line>" --license
    "<SPDX>"` (for a library only, `--ui none`, then delete `crates/<name>/` and its

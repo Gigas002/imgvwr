@@ -62,7 +62,12 @@ These hold for every change. Details and reasons are in the linked docs.
 7. **Dependencies**: latest version, maintained (released within a year, not archived, no
    advisory), only needed features, justified in [DECISIONS.md](docs/DECISIONS.md). Run
    `cargo update` at the start of every job; if `Cargo.lock` changed, it passes the quick
-   gate and is committed on its own (`chore: bump deps`) before any other change.
+   gate and is committed on its own (`chore: bump deps`) before any other change. Then
+   check the updates it could not apply (`cargo update --verbose` lists them: new majors,
+   requirements to raise) and new APIs in the updated crates: for each that could improve
+   the project (less code, better performance, a feature worth having), weigh its pros,
+   cons and price (the code it changes, the risk) and ask the user in the QA selector
+   (rule 9) whether to do it. Never upgrade a major silently.
 8. **Docs move with the code**: README, `examples/` (tested), `CHANGELOG.md` under
    `## [Unreleased]` (never add a release date), `docs/PLAN.md` progress.
 9. **Ask in advance, in the QA selector.** Before starting any job, ask every open

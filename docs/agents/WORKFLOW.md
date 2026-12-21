@@ -16,8 +16,8 @@ in what order to work.
 | "Continue" / a new session in the middle of work | 0, then the next unchecked step of `docs/PLAN.md` |
 
 Work autonomously through the phases: don't stop for approval between steps. Ask before
-the job starts, in the QA selector (AGENTS.md rule 9): the decisions of phases 1 and 2,
-all at once. Stop and ask again only when something blocks the plan, or before anything
+the job starts, in the QA selector (AGENTS.md rule 9): the upgrades of phase 0 and the
+decisions of phases 1 and 2, all at once. Stop and ask again only when something blocks the plan, or before anything
 outward-facing (§ Hard limits).
 
 ---
@@ -35,7 +35,16 @@ Before changing anything:
 5. Run `cargo update`. If `Cargo.lock` changed, run `scripts/gates.sh quick` and commit
    the lock on its own (`chore: bump deps`) before anything else; a dependency that breaks
    the build is fixed in that same commit.
-6. Run `scripts/gates.sh quick` once: know whether the tree is green before you start. A
+6. Check what `cargo update` could not apply: `cargo update --verbose` lists the
+   dependencies held back by a version requirement (a new major, usually). For each, and
+   for new APIs in the crates just updated, decide whether doing it by hand would improve
+   the project: less code (a crate feature replacing code of ours), better performance, a
+   feature users get. Each one that would becomes a question in the batch of phase 2 (or
+   of the job's first questions), with its **pros** (what it buys), **cons** (breaking
+   changes, a higher MSRV, new transitive dependencies) and **price** (files and roughly
+   how many lines change, the risk). Upgrades the user picks are done as steps of their
+   own, one commit each. If nothing would improve, say so in the report; don't ask.
+7. Run `scripts/gates.sh quick` once: know whether the tree is green before you start. A
    failure that predates you gets fixed in its own commit first (or reported, if it isn't
    yours to fix).
 

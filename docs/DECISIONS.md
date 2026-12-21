@@ -201,3 +201,14 @@ dependencies, and the bump can be cherry-picked or reverted apart from the work.
 **Alternatives**: updating once before a push (the work was tested against stale
 dependencies; a break shows up late); folding the lock into the first change (unrelated
 churn in that commit). **Cost**: one more commit in most jobs.
+
+## 2026-12-21 Manual upgrades weighed, never silent
+
+**Decision**: after `cargo update`, agents check what it could not apply (new majors) and
+new APIs of updated crates; each that would improve the project goes to the user in the QA
+selector with its pros, cons and price, and is done only if picked (AGENTS.md rule 7,
+WORKFLOW.md phase 0). **Why**: a major upgrade can remove code or speed things up, but it
+can also break an interface or raise the MSRV; the user decides with the trade-off in
+front of them. **Alternatives**: waiting for dependabot's weekly pull request (no
+assessment of what the upgrade buys); upgrading majors without asking (surprise breakage).
+**Cost**: one more question in jobs where an upgrade is worth it.
