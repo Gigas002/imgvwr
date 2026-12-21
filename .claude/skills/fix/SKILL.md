@@ -7,10 +7,12 @@ description: Fix a bug in a project made from this Rust template ("X crashes whe
 
 Rules: `docs/ARCHITECTURE.md` §6–§8 and `docs/agents/WORKFLOW.md` (Commits, Hard limits).
 
-1. Orient: `git status`, `git log`; `cargo update`, committed on its own (`chore: bump
-   deps`) if `Cargo.lock` changed; `scripts/gates.sh quick` to see the starting state.
-2. Manual dependency upgrades worth doing (WORKFLOW.md phase 0): ask in the QA
-   selector, with pros, cons and price, before fixing.
+1. Orient: `git status`, `git log`; `cargo update` (a changed `Cargo.lock` is the first
+   commit on the branch, `chore: bump deps`); `scripts/gates.sh quick` to see the
+   starting state.
+2. Ask in the QA selector, all at once, before fixing: the branch the fix goes into
+   (always), and manual dependency upgrades worth doing, with pros, cons and price
+   (WORKFLOW.md phase 0).
 3. Reproduce: a test in the affected module's `tests.rs` (or `tests/` for the binary) that
    fails the way the bug report says. If it can't be reproduced, say so and stop.
 4. Fix the cause, not the symptom. Check the same mistake elsewhere

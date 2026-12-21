@@ -7,9 +7,10 @@ description: Audit a project made from this Rust template end to end (bugs, perf
 
 Follow `docs/agents/AUDIT.md` exactly; the report follows `docs/templates/AUDIT.md`.
 
-1. Baseline: branch `chore/audit`; `cargo update`, committed on its own (`chore: bump
-   deps`) if `Cargo.lock` changed; base worktree and release build in a scratch dir;
-   gates, stress, coverage, and the performance scenarios measured on the base.
+1. Ask the branch in the QA selector (`chore/audit` recommended). Baseline on it:
+   `cargo update`, committed on its own (`chore: bump deps`) if `Cargo.lock` changed;
+   base worktree and release build in a scratch dir; gates, stress, coverage, and the
+   performance scenarios measured on the base.
 2. Read every file against the checklist in `docs/agents/AUDIT.md` §2.
 3. Reproduce each suspicion (probe test or the binary in a scratch HOME); assign severity.
 4. Fix most severe first, one commit each: regression test proven to fail without the fix,

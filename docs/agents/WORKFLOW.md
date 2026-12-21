@@ -16,9 +16,9 @@ in what order to work.
 | "Continue" / a new session in the middle of work | 0, then the next unchecked step of `docs/PLAN.md` |
 
 Work autonomously through the phases: don't stop for approval between steps. Ask before
-the job starts, in the QA selector (AGENTS.md rule 9): the upgrades of phase 0 and the
-decisions of phases 1 and 2, all at once. Stop and ask again only when something blocks the plan, or before anything
-outward-facing (§ Hard limits).
+the job starts, in the QA selector (AGENTS.md rule 9): the branch the work goes into, the
+upgrades of phase 0 and the decisions of phases 1 and 2, all at once. Stop and ask again
+only when something blocks the plan, or before anything outward-facing (§ Hard limits).
 
 ---
 
@@ -32,9 +32,10 @@ Before changing anything:
 3. If `docs/PLAN.md` exists, read it: its Progress section says what's done and what's
    next. It's the memory that survives between sessions.
 4. If `scripts/init.sh` exists, this is still the raw template: phase 1 comes first.
-5. Run `cargo update`. If `Cargo.lock` changed, run `scripts/gates.sh quick` and commit
-   the lock on its own (`chore: bump deps`) before anything else; a dependency that breaks
-   the build is fixed in that same commit.
+5. Run `cargo update`. If `Cargo.lock` changed, it becomes the first commit on the job's
+   branch, once the user has picked the branch: `scripts/gates.sh quick`, then the lock on
+   its own (`chore: bump deps`) before anything else; a dependency that breaks the build
+   is fixed in that same commit.
 6. Check what `cargo update` could not apply: `cargo update --verbose` lists the
    dependencies held back by a version requirement (a new major, usually). For each, and
    for new APIs in the crates just updated, decide whether doing it by hand would improve
@@ -90,11 +91,14 @@ build on a guess. Typical ones:
 - Scope of the first version: what's in, what's explicitly out.
 - Platforms (Linux only? Windows?), and whether it's published to crates.io.
 - Anything with outside effects: which external services, accounts or files it touches.
+- Always: the branch the work goes into (a new `feat/<topic>`, `fix/<topic>` or
+  `chore/<topic>` branch, the current branch, or another). Switch to it before the first
+  commit.
 
 Everything else with one sensible answer (crate choices, module layout, file formats,
 defaults) is yours to decide: choose it, and record it in
-[`DECISIONS.md`](../DECISIONS.md). If nothing is open, skip the questions and say which
-defaults you chose.
+[`DECISIONS.md`](../DECISIONS.md). If nothing else is open, ask only the branch and say
+which defaults you chose.
 
 ## 3. Plan
 
@@ -190,7 +194,8 @@ with a short report to the user:
 - Stage files by name (`git add path ...`), never `git add -A` or `git add .`. Check
   `git status` for strays first: `*.profraw`, `lcov.info`, probe files, editor files.
 - Never commit secrets or files from outside the project.
-- Work on a branch (`feat/<topic>`, `fix/<topic>`, `chore/audit`), not the default branch.
+- Commit only to the branch the user picked in the QA selector (phase 2); never choose it
+  yourself.
 
 ## Hard limits
 

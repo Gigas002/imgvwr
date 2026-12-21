@@ -224,3 +224,12 @@ reverted alone; a CHANGELOG line in each commit makes nearly every cherry-pick c
 conflicting cherry-picks); tests, code and docs in separate commits (a fix could be picked
 without its regression test, and a test-only commit fails on its own). **Cost**: a
 cherry-picked change needs its changelog line picked or written by hand.
+
+## 2026-12-21 The user picks the branch
+
+**Decision**: agents always ask, in the QA selector, which branch a change goes into (a new
+branch, the current one, or another), even when nothing else is open (AGENTS.md rule 9).
+**Why**: where a change lands (a pull request, a release branch, straight onto the default
+branch) is the user's decision, and a wrong guess means moving commits around.
+**Alternatives**: always a new `feat/`/`fix/` branch (wrong when the user works on one
+branch, or wants the change on an existing one). **Cost**: one question in every job.

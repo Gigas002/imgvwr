@@ -85,7 +85,9 @@ These hold for every change. Details and reasons are in the linked docs.
    implementations (scope, interface, UI, platforms, crate structure, external effects).
    Never guess the user's intent and build on the guess; never ask halfway through what
    could have been asked up front. Purely internal engineering choices with one sensible
-   answer are yours: decide them and record them in DECISIONS.md.
+   answer are yours: decide them and record them in DECISIONS.md. **Always ask which
+   branch the change goes into**, even when nothing else is open: a new branch (named
+   in the option), the current one, or another the user names; never pick it yourself.
 10. **Never without an explicit request**: push, tag, publish, open PRs, force-push,
     rewrite history, or touch anything outside the repository (user config, real data,
     running processes, live services).

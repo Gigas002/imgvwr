@@ -5,16 +5,19 @@ usability problems and code-quality debt; fix what should be fixed, one commit e
 before/after evidence; and write the report as `docs/AUDIT.md`, from
 [`templates/AUDIT.md`](../templates/AUDIT.md).
 
-An audit changes code only through findings: every commit on the audit branch fixes
-something the report lists.
+An audit changes code only through findings: apart from the dependency bump and the
+changelog commit, every commit on the audit branch fixes something the report lists.
 
 ## 1. Baseline
 
 Before reading or changing anything, record where you start. Every "before" number comes
 from here.
 
+First ask the user, in the QA selector (AGENTS.md rule 9), which branch the audit goes
+into (`chore/audit` recommended); the questions about findings come later (§4).
+
 ```sh
-git switch -c chore/audit
+git switch -c chore/audit                     # or the branch the user picked
 cargo update                                  # lock changed: commit `chore: bump deps`
 base=$(git rev-parse --short HEAD)
 scratch=$(mktemp -d)                          # outside the repository
