@@ -244,3 +244,17 @@ apart); `.claude/skills` as the real directory and `.agents/skills` as the link 
 with the link on the side of the agents that read the shared path). **Cost**: a Windows
 clone without symbolic links enabled (`core.symlinks`) gets a text file instead of the
 link, and Claude Code finds no skills there.
+
+## 2026-12-21 One `AGENTS.md` for every coding agent
+
+**Decision**: `AGENTS.md` holds the instructions for every agent, with a table of what
+each one reads, where its skills are and which tool is its QA selector (Claude Code
+`AskUserQuestion`, Codex `request_user_input`, Antigravity `ask_question`), and how to
+ask without one. `CLAUDE.md` only imports it (`@AGENTS.md`), because Claude Code reads
+`AGENTS.md` itself only when there is no `CLAUDE.md`. **Why**: Codex, Antigravity and most
+other agents read `AGENTS.md`; one file means no two agents follow different rules
+(AGENTS.md rule 12). Procedures stay in `docs/agents/` and the skills, so `AGENTS.md`
+stays short, well under Codex's 32 KiB and Antigravity's 24 KB per-file limits.
+**Alternatives**: a file per agent (`CLAUDE.md`, `GEMINI.md`, ...) with copied rules
+(they drift apart); a symbolic link `CLAUDE.md` → `AGENTS.md` (no place for lines only
+Claude Code needs, and Claude Code's editing tools refuse to write through it).

@@ -3,6 +3,27 @@
 Instructions for coding agents working in this repository. Read this first, then follow
 the links it gives for the task at hand.
 
+## Coding agents
+
+One set of instructions for every agent: this file, the documents it links, and the skills
+in `.agents/skills/` (`new-project`, `feature`, `fix`, `audit`, `release`), each of which
+loads the documents for its task.
+
+| Agent | Reads | Skills from | QA selector (rule 9) |
+| ----- | ----- | ----------- | -------------------- |
+| Claude Code | `CLAUDE.md`, which imports this file | `.claude/skills`, a link to `.agents/skills` | `AskUserQuestion` |
+| Codex | `AGENTS.md` | `.agents/skills` | `request_user_input`: in Plan mode, or in any mode after `codex features enable default_mode_request_user_input` |
+| Antigravity (`agy`) | `AGENTS.md` | `.agents/skills` | `ask_question` |
+| Any other | `AGENTS.md` | its own skills path, if any | its question tool |
+
+An agent without a question tool asks in one message instead: numbered questions,
+lettered options with the recommended one first, each with its pros and cons; then it
+stops until the user answers. A tool that takes fewer questions per call than are open is
+called several times in a row, before any work starts.
+
+Scratch files (probe fixtures, measurement data, base builds) go in a temporary directory
+outside the repository (Claude Code: its scratchpad), never in it.
+
 ## Where to look
 
 | You need to... | Read |
@@ -77,7 +98,8 @@ These hold for every change. Details and reasons are in the linked docs.
    `CHANGELOG.md` under `## [Unreleased]` (never add a release date) in the changelog
    commit of rule 2.
 9. **Ask in advance, in the QA selector.** Before starting any job, ask every open
-   question at once, through the question selector (never as prose questions in a reply):
+   question at once, through the question selector (your agent's question tool, see
+   [Coding agents](#coding-agents); never as prose questions in a reply):
    one decision per question, selectable options with the recommended one first, each
    option explaining its pros and cons in plain terms (what it costs and what it buys,
    not just its name), and a short preview where designs, layouts or code are compared.
