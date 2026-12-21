@@ -117,7 +117,7 @@ docs/
   agents/               # optional: how coding agents work here
   templates/            # PLAN.md and AUDIT.md skeletons
 AGENTS.md, CLAUDE.md,   # optional: entry points for coding agents; the project doesn't
-  .claude/              #   depend on them, delete them if unused
+  .agents/, .claude/    #   depend on them, delete them if unused
 crates/
   README.md             # the crate rules: graph, table, owners (§14); checked by a gate
   <name>-core/          # domain library (§1.1), each crate with its own README.md

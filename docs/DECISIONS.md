@@ -233,3 +233,14 @@ branch, the current one, or another), even when nothing else is open (AGENTS.md 
 branch) is the user's decision, and a wrong guess means moving commits around.
 **Alternatives**: always a new `feat/`/`fix/` branch (wrong when the user works on one
 branch, or wants the change on an existing one). **Cost**: one question in every job.
+
+## 2026-12-21 Skills in `.agents/skills`, linked for Claude Code
+
+**Decision**: the skills live in `.agents/skills/`, which Codex and Antigravity read; the
+symbolic link `.claude/skills` points there for Claude Code, which reads only
+`.claude/skills/`. **Why**: one copy of each skill for every agent; the vendor-neutral path
+is read by two of the three without help. **Alternatives**: a copy per agent (they drift
+apart); `.claude/skills` as the real directory and `.agents/skills` as the link (the same,
+with the link on the side of the agents that read the shared path). **Cost**: a Windows
+clone without symbolic links enabled (`core.symlinks`) gets a text file instead of the
+link, and Claude Code finds no skills there.
