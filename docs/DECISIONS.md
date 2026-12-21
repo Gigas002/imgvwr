@@ -191,3 +191,13 @@ bisected. **Alternatives**: the full gates on every commit (slow, and it pushes 
 bigger commits); only `cargo check` and fmt per commit (a commit with a failing test can
 land). **Cost**: a failure at another feature level, in the docs or in `cargo deny` shows
 up at the end of a job instead of at the commit that caused it.
+
+## 2026-12-21 `cargo update` at the start of every job
+
+**Decision**: every job starts with `cargo update`; a changed `Cargo.lock` passes the quick
+gate and is committed on its own, `chore: bump deps`, before any other change (AGENTS.md
+rule 7, WORKFLOW.md phase 0). **Why**: the work is built and tested against current
+dependencies, and the bump can be cherry-picked or reverted apart from the work.
+**Alternatives**: updating once before a push (the work was tested against stale
+dependencies; a break shows up late); folding the lock into the first change (unrelated
+churn in that commit). **Cost**: one more commit in most jobs.

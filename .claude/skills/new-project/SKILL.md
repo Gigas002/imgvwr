@@ -10,7 +10,8 @@ Follow `docs/agents/WORKFLOW.md`, phases 0 to 8, in order. Read it now, with
 
 Checklist:
 
-1. Orient: `git status`, `git log`, `scripts/gates.sh quick` once.
+1. Orient: `git status`, `git log`; `cargo update`, committed on its own (`chore: bump
+   deps`) if `Cargo.lock` changed; `scripts/gates.sh quick` once.
 2. Ask first, in the QA selector (AGENTS.md rule 9: options with pros and cons, the
    recommended one first), all in one batch: the license (MIT, `MIT OR Apache-2.0`,
    Apache-2.0, MPL-2.0, GPL-3.0-only, or any SPDX expression), the UI (`--ui tui` or

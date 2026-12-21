@@ -60,7 +60,9 @@ These hold for every change. Details and reasons are in the linked docs.
 6. **Measure, don't guess**: performance changes come with before/after numbers from
    `scripts/measure.py`, in the commit message.
 7. **Dependencies**: latest version, maintained (released within a year, not archived, no
-   advisory), only needed features, justified in [DECISIONS.md](docs/DECISIONS.md).
+   advisory), only needed features, justified in [DECISIONS.md](docs/DECISIONS.md). Run
+   `cargo update` at the start of every job; if `Cargo.lock` changed, it passes the quick
+   gate and is committed on its own (`chore: bump deps`) before any other change.
 8. **Docs move with the code**: README, `examples/` (tested), `CHANGELOG.md` under
    `## [Unreleased]` (never add a release date), `docs/PLAN.md` progress.
 9. **Ask in advance, in the QA selector.** Before starting any job, ask every open

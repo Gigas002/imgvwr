@@ -15,6 +15,7 @@ from here.
 
 ```sh
 git switch -c chore/audit
+cargo update                                  # lock changed: commit `chore: bump deps`
 base=$(git rev-parse --short HEAD)
 scratch=$(mktemp -d)                          # outside the repository
 git worktree add "$scratch/base" "$base"      # the untouched code, for comparisons

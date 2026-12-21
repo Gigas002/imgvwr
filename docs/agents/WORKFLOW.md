@@ -32,7 +32,10 @@ Before changing anything:
 3. If `docs/PLAN.md` exists, read it: its Progress section says what's done and what's
    next. It's the memory that survives between sessions.
 4. If `scripts/init.sh` exists, this is still the raw template: phase 1 comes first.
-5. Run `scripts/gates.sh quick` once: know whether the tree is green before you start. A
+5. Run `cargo update`. If `Cargo.lock` changed, run `scripts/gates.sh quick` and commit
+   the lock on its own (`chore: bump deps`) before anything else; a dependency that breaks
+   the build is fixed in that same commit.
+6. Run `scripts/gates.sh quick` once: know whether the tree is green before you start. A
    failure that predates you gets fixed in its own commit first (or reported, if it isn't
    yours to fix).
 
