@@ -44,7 +44,7 @@ each, so the user can overrule them>.
 | <name> | `app/` | <...> |
 | <name>-tui | `screens/<screen>/` | <...> |
 
-**Crate rules**: <changes to docs/CRATES.md, if any: new crates, edges, restricted
+**Crate rules**: <changes to crates/README.md, if any: new crates, edges, restricted
 libraries>.
 
 **Screens** (UI only; ARCHITECTURE.md §4.1): one entry each.

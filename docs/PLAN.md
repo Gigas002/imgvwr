@@ -42,7 +42,7 @@ Unchanged: [README.md](../README.md).
 | imgvwr | `app/` | Connecting, the GPU context, the screen run in the loop |
 | imgvwr | `cli/`, `config/`, `settings/`, `logger/`, `completions/` | As today |
 
-**Crate rules**: [CRATES.md](CRATES.md) as agreed; no change.
+**Crate rules**: [CRATES.md](../crates/README.md) as agreed; no change.
 
 **Screens**: one, the viewer.
 

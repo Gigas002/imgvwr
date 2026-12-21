@@ -22,7 +22,7 @@ jobs:
         run: cargo fmt --all -- --check
 
   crates:
-    # The crate rules of docs/CRATES.md (scripts/check_crates.py).
+    # The crate rules of crates/README.md (scripts/check_crates.py).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

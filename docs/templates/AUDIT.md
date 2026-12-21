@@ -10,7 +10,7 @@ this comment.
 A whole-application audit of <name> (<YYYY-MM-DD>, from <base commit>) in six parts:
 bugs (§2), performance (§3), security and robustness (§4), usability (§5), code quality,
 tests and project hygiene (§6), and architecture and layers (§7, against
-docs/ARCHITECTURE.md and docs/CRATES.md). §8 lists what was left open, and §9 is the
+docs/ARCHITECTURE.md and crates/README.md). §8 lists what was left open, and §9 is the
 checklist to re-run the audit.
 
 Each finding says what was found, how serious it is, and what was done: **fixed** (with
@@ -70,12 +70,12 @@ Not measured: <what, and why>.
 
 | Area | Finding | Status |
 | ---- | ------- | ------ |
-| Crate rules | <`scripts/check_crates.py`; does docs/CRATES.md's "who owns what" match the code?> | <...> |
+| Crate rules | <`scripts/check_crates.py`; does crates/README.md's "who owns what" match the code?> | <...> |
 | Domain | <IO, a clock, file formats or UI in the core?> | <...> |
 | Use cases | <Loading, saving, sessions only in the app crate, never copied into a frontend?> | <...> |
 | UI | <Screens as state + view model + view; views read only their view model; widgets as props + render; no IO or clock in them; the design system free of domain types; the look only in tokens.> | <...> |
 | Ports and fakes | <Time, input, terminal, network behind ports with hand-written fakes; no mock library.> | <...> |
-| Docs | <ARCHITECTURE.md, docs/CRATES.md, each crate's README, DECISIONS.md agree with the code and each other.> | <...> |
+| Docs | <ARCHITECTURE.md, crates/README.md, each crate's README, DECISIONS.md agree with the code and each other.> | <...> |
 
 ## 8. Left open
 

@@ -11,7 +11,7 @@ Start from [`templates/PLAN.md`](../templates/PLAN.md).
    keys with defaults, output formats, exit codes, files it reads and writes. It becomes the
    README.
 3. **Architecture mapping**: which modules go in which crate and layer (domain, use
-   cases, design system, frontends; [`docs/CRATES.md`](../CRATES.md)), which
+   cases, design system, frontends; [`crates/README.md`](../../crates/README.md)), which
    Cargo features exist (one per optional capability), and the dependencies, each with a
    reason and checked against ARCHITECTURE.md §10. For a UI: every screen with an ASCII
    sketch, its view model's fields, the widgets it uses and the design-system atoms they

@@ -6,7 +6,7 @@ the viewport's maths are `imgvwr-core`'s.
 
 May depend on: `imgvwr-core`, `imgvwr-wayland`, `imgvwr-render`, `imgvwr-render-sw`,
 `imgvwr-render-vello-cpu`, `imgvwr-render-gpu`; restricted libraries:
-`clap`, `toml`, `tracing-subscriber` ([docs/CRATES.md](../../docs/CRATES.md)).
+`clap`, `toml`, `tracing-subscriber` ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

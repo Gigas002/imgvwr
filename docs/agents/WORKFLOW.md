@@ -65,7 +65,7 @@ Before changing anything:
    `<name>` (the command line) and, with a UI, `<name>-tui-ui` and `<name>-tui`.
 3. `scripts/init.sh <name> --ui <tui|none> --description "<one line>" --license "<SPDX>"`.
    For a library only, use `--ui none`, then delete `crates/<name>/` and its entries in
-   `docs/CRATES.md`, `deploy.yml` and `test.yml`. Check the output for warnings, and
+   `crates/README.md`, `deploy.yml` and `test.yml`. Check the output for warnings, and
    `git status`.
 4. For any license but MIT, `init.sh` leaves `LICENSE` as a TODO: put the license's
    official, unmodified text there (the SPDX license list links it), never a version
@@ -107,7 +107,7 @@ Write `docs/PLAN.md` from [`templates/PLAN.md`](../templates/PLAN.md), following
 
 - The goal and the user-visible interface (commands, flags, config keys, output, exit codes).
 - How it maps onto the architecture: modules per crate and layer
-  ([`docs/CRATES.md`](../CRATES.md)), Cargo features, dependencies; for a UI,
+  ([`crates/README.md`](../../crates/README.md)), Cargo features, dependencies; for a UI,
   each screen with its sketch, view model and widgets.
 - Risks and unknowns, each with a spike step early in the plan.
 - Milestones, each a working program, split into steps of one commit each.

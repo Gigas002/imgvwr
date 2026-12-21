@@ -36,7 +36,7 @@ you generate (in the scratch dir, never real user data), measured on the base bi
 
 ## 2. Read everything
 
-Read [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`docs/CRATES.md`](../CRATES.md)
+Read [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`crates/README.md`](../../crates/README.md)
 first: they define what a violation is. Then read every source file, the docs, the
 examples, the CI workflows and the manifests. For each module, ask the questions below;
 note every suspicion with a file and line. The list comes from defects that real audits of
@@ -52,7 +52,7 @@ projects built from this template found.
   the tokens.
 - Ports: time, input, a terminal or a network used directly where a test needs a fake; a
   mock library instead of hand-written fakes.
-- `scripts/check_crates.py` passing, and `docs/CRATES.md` saying what the code does
+- `scripts/check_crates.py` passing, and `crates/README.md` saying what the code does
   (owners, restricted libraries).
 - Docs that contradict the code or each other (AGENTS.md rule 12).
 

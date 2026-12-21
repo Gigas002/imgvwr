@@ -18,8 +18,8 @@ onto this repository.
 | `imgvwr-render-gpu` | Rasterizer (GPU) | GPU rasterizer over `wgpu` with separated `vulkan/` and `egl/` modules, readback, and Vulkan `dmabuf` swapchain |
 | `imgvwr` | Frontend | The binary: cli, config, settings, logger, completions, the loop and fd poller, the viewer's screen (state, view model, view) |
 
-What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit in
-`crates/` (§2).
+What each may depend on, and who owns what: [crates/README.md](../crates/README.md). The
+crates sit in `crates/` (§2).
 
 ---
 
@@ -51,7 +51,7 @@ project is built in layers, each a crate (or several), and dependencies point do
 
 Which crate may depend on which, and which may use the libraries that decide a terminal, a
 toolkit, a command line or a file format, is a rule table in
-[`docs/CRATES.md`](CRATES.md), checked by a gate (§11, §14). Don't reach across
+[`crates/README.md`](../crates/README.md), checked by a gate (§11, §14). Don't reach across
 layers: a UI module doesn't read environment variables, a library doesn't parse flags.
 
 ### 1.2 Slim `main`
@@ -512,7 +512,7 @@ commit builds and passes its tests on its own.
 | ---- | ------- |
 | Formatting | `cargo fmt --all -- --check` |
 | Spelling | `typos` |
-| Crate rules ([docs/CRATES.md](CRATES.md)) | `python3 scripts/check_crates.py` |
+| Crate rules ([crates/README.md](../crates/README.md)) | `python3 scripts/check_crates.py` |
 | Licenses, advisories, sources | `cargo deny check` |
 | Clippy ×3 levels | `cargo clippy --workspace --all-targets <level> -- -D warnings` |
 | Tests ×3 levels | `cargo test --workspace <level>` |
@@ -570,7 +570,7 @@ Docs are part of the change that makes them true:
 | **Platform** (GUI) | A display protocol: connection, surfaces, buffers, input as events | the protocol's crates (`wayland-client`, `smithay-client-toolkit`) only |
 | **Frontend** | CLI, config, settings, logging, wiring; for a UI the loop, screens, widgets | the use cases, its design system, `clap`, `toml`, `dirs`, `tracing-subscriber` |
 
-[`docs/CRATES.md`](CRATES.md) is the rule: the
+[`crates/README.md`](../crates/README.md) is the rule: the
 graph, a table of what each crate may depend on (workspace crates, those its tests add, and the **restricted
 libraries**: those that decide a terminal, a toolkit, a command line or a file format), and
 who owns what. `scripts/check_crates.py` fails the gates on any manifest that breaks it, or
@@ -592,7 +592,7 @@ Forbidden crossings:
 ## 15. Checklist for every change
 
 - [ ] Modules are folders with `mod.rs` + `tests.rs`; `main.rs` stays slim.
-- [ ] Code sits in its layer (§1.1); `docs/CRATES.md` allows every dependency.
+- [ ] Code sits in its layer (§1.1); `crates/README.md` allows every dependency.
 - [ ] UI: screens are state + view model + view, widgets are props + render, built from
       the design system; no IO or clock in them (§4.1).
 - [ ] Only `Settings` passes below the resolver; config structs deny unknown fields.

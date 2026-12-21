@@ -17,7 +17,7 @@ Follow `docs/agents/WORKFLOW.md` phases 0, 2, 3, 4, 5 and 8. Read it, with
    unsure of, any change with several reasonable implementations. Decide the rest and
    record it in `docs/DECISIONS.md`.
 3. Add a milestone to `docs/PLAN.md` (create it from `docs/templates/PLAN.md` if missing):
-   interface changes, modules touched and their layer (`docs/CRATES.md`), screens with
+   interface changes, modules touched and their layer (`crates/README.md`), screens with
    sketches for UI work, Cargo feature if the capability is optional, steps.
 4. Build step by step, smallest commits: tests first, implement, README/examples, quick
    gate, stress new tests, measure if it touches a hot path, commit, tick Progress.

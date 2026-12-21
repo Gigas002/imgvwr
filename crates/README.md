@@ -4,7 +4,8 @@ Every crate of imgvwr, what it may depend on and what it owns. **This structure 
 rule**: a change to it needs a reason, the user's agreement, and lands here first. The
 template's `scripts/check_crates.py` (the `crates` gate) checks every manifest against the
 table and the diagram below. The layers and why they exist are in
-[ARCHITECTURE.md](ARCHITECTURE.md) §1 and §14; how they map onto this repository, its §0.
+[ARCHITECTURE.md](../docs/ARCHITECTURE.md) §1 and §14; how they map onto this repository,
+its §0.
 
 The crates sit in `crates/`, each in the folder of its name.
 

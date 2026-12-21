@@ -6,7 +6,7 @@ bindings, and the ports a frontend drives. The binary (`imgvwr`) runs the window
 loop.
 
 May depend on: no workspace crate; restricted libraries: `image`
-([docs/CRATES.md](../../docs/CRATES.md)).
+([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

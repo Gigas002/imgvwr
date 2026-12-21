@@ -6,7 +6,7 @@ built on), frame pacing on the compositor's frame callbacks, and keyboard and po
 input as plain `InputEvent`s. Nothing here decodes an image or decides how it looks.
 
 May depend on: no workspace crate; restricted libraries: `wayland-client`,
-`wayland-protocols`, `xkbcommon` ([docs/CRATES.md](../../docs/CRATES.md)).
+`wayland-protocols`, `xkbcommon` ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

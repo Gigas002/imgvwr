@@ -57,7 +57,7 @@ git push origin v0.4.0
 1. Builds, strips and archives each crate in `BINARY_CRATES` (x86_64 Linux).
 2. Creates the GitHub release with the archives and generated release notes.
 3. Publishes each crate in `PUBLISH_CRATES`, in that order (dependencies first:
-   [`docs/CRATES.md`](../CRATES.md)'s graph from the bottom up), to crates.io
+   [`crates/README.md`](../../crates/README.md)'s graph from the bottom up), to crates.io
    (`CARGO_REGISTRY_TOKEN`). A crate with `publish = false` is left out of the list.
    **That job is commented out for now**: a tag makes the GitHub release only; uncomment
    `publish-crates-io` in `deploy.yml` to publish again.
