@@ -33,9 +33,9 @@ jobs:
           tool: cargo-llvm-cov
       - name: Run tests
         run: cargo test --all-features --verbose
-      - name: Generate coverage report (libimgvwr)
+      - name: Generate coverage report (imgvwr-core)
         run: |
-          cargo llvm-cov --all-features -p libimgvwr --lcov --output-path lcov-libimgvwr.info
+          cargo llvm-cov --all-features -p imgvwr-core --lcov --output-path lcov-imgvwr-core.info
       - name: Generate coverage report (imgvwr-wayland)
         run: |
           cargo llvm-cov --all-features -p imgvwr-wayland --lcov --output-path lcov-imgvwr-wayland.info
@@ -54,12 +54,12 @@ jobs:
       - name: Generate coverage report (imgvwr)
         run: |
           cargo llvm-cov --all-features -p imgvwr --lcov --output-path lcov-imgvwr.info
-      - name: Upload libimgvwr coverage to Codecov
+      - name: Upload imgvwr-core coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
-          files: ./lcov-libimgvwr.info
-          flags: libimgvwr
-          name: libimgvwr
+          files: ./lcov-imgvwr-core.info
+          flags: imgvwr-core
+          name: imgvwr-core
           fail_ci_if_error: false
           verbose: true
         env:

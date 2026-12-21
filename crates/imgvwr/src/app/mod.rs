@@ -4,15 +4,15 @@
 use std::error::Error;
 use std::io;
 
+use imgvwr_core::clock::{Clock, SystemClock};
+use imgvwr_core::files::RealFiles;
+use imgvwr_core::navigator::Navigator;
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-egl"))]
 use imgvwr_render_gpu::GpuContext;
 use imgvwr_render_sw::SwRenderer;
 #[cfg(feature = "cpu-vello")]
 use imgvwr_render_vello_cpu::VelloCpuRenderer;
 use imgvwr_wayland::WaylandContext;
-use libimgvwr::clock::{Clock, SystemClock};
-use libimgvwr::files::RealFiles;
-use libimgvwr::navigator::Navigator;
 use tracing::info;
 #[cfg(any(feature = "gpu-vulkan", feature = "gpu-egl", feature = "dmabuf"))]
 use tracing::warn;

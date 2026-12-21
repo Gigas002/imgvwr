@@ -921,12 +921,12 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_complete_nushell",
+ "imgvwr-core",
  "imgvwr-render",
  "imgvwr-render-gpu",
  "imgvwr-render-sw",
  "imgvwr-render-vello-cpu",
  "imgvwr-wayland",
- "libimgvwr",
  "rustix",
  "serde",
  "serde_ignored",
@@ -934,6 +934,17 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "imgvwr-core"
+version = "1.3.0"
+dependencies = [
+ "image",
+ "jxl",
+ "tempfile",
+ "tracing",
+ "zenavif",
 ]
 
 [[package]]
@@ -1246,17 +1257,6 @@ name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
-
-[[package]]
-name = "libimgvwr"
-version = "1.3.0"
-dependencies = [
- "image",
- "jxl",
- "tempfile",
- "tracing",
- "zenavif",
-]
 
 [[package]]
 name = "libloading"

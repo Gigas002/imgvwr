@@ -1,5 +1,5 @@
+use imgvwr_core::clock::ManualClock;
 use imgvwr_render::{Color, FilterMethod, Image, View};
-use libimgvwr::clock::ManualClock;
 
 use super::*;
 use crate::testing::{Drawn, FakeRenderer, FakeWindow};

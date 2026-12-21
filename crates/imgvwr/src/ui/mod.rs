@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use imgvwr_core::async_loader::{AsyncLoader, ReadyLoad, RequestOutcome};
+use imgvwr_core::clock::Clock;
+use imgvwr_core::files::Files;
 use imgvwr_wayland::{InputEvent, WaylandContext};
-use libimgvwr::async_loader::{AsyncLoader, ReadyLoad, RequestOutcome};
-use libimgvwr::clock::Clock;
-use libimgvwr::files::Files;
 use rustix::event::{EventfdFlags, eventfd};
 use tracing::debug;
 

@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "crates/libimgvwr",
+    "crates/imgvwr-core",
     "crates/imgvwr-wayland",
     "crates/imgvwr-render",
     "crates/imgvwr-render-sw",

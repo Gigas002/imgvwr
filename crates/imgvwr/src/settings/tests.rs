@@ -144,6 +144,6 @@ fn unknown_key_names_are_reported_and_fall_back() {
     let q = Key(keysym_from_str("q").unwrap());
     assert_eq!(
         s.keybind_map.lookup(q),
-        Some(libimgvwr::keybinds::Action::Quit)
+        Some(imgvwr_core::keybinds::Action::Quit)
     );
 }

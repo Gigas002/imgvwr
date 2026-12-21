@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use libimgvwr::loader::Bitmap;
-use libimgvwr::navigator::Navigator;
-use libimgvwr::viewport::ViewportState;
+use imgvwr_core::loader::Bitmap;
+use imgvwr_core::navigator::Navigator;
+use imgvwr_core::viewport::ViewportState;
 
 use super::*;
 use crate::screens::viewer::ImageHolder;

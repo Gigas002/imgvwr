@@ -3,7 +3,7 @@
 //!
 //! Frontends supply a lightweight wake callback (such as writing to an
 //! `eventfd`) so the UI event loop wakes as soon as a decode finishes, without
-//! `libimgvwr` knowing anything about Wayland or OS pollers.
+//! `imgvwr-core` knowing anything about Wayland or OS pollers.
 
 #[cfg(test)]
 mod tests;

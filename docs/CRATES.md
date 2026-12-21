@@ -27,10 +27,10 @@ flowchart TD
         imgvwr_wayland[imgvwr-wayland]
     end
     subgraph l3 [Domain and use cases]
-        libimgvwr[libimgvwr]
+        imgvwr_core[imgvwr-core]
     end
 
-    imgvwr --> libimgvwr
+    imgvwr --> imgvwr_core
     imgvwr --> imgvwr_wayland
     imgvwr --> imgvwr_render
     imgvwr --> imgvwr_render_sw
@@ -46,13 +46,13 @@ flowchart TD
 <!-- crates:begin -->
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
-| `libimgvwr` |  |  | `image` |
+| `imgvwr-core` |  |  | `image` |
 | `imgvwr-wayland` |  |  | `raw-window-handle`, `wayland-client`, `wayland-protocols`, `xkbcommon` |
 | `imgvwr-render` |  |  |  |
 | `imgvwr-render-sw` | `imgvwr-render` |  |  |
 | `imgvwr-render-vello-cpu` | `imgvwr-render` |  | `vello_cpu` |
 | `imgvwr-render-gpu` | `imgvwr-render` |  | `vello_gpu`, `wgpu` |
-| `imgvwr` | `imgvwr-render`, `imgvwr-render-gpu`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-wayland`, `libimgvwr` |  | `clap`, `toml`, `tracing-subscriber` |
+| `imgvwr` | `imgvwr-render`, `imgvwr-render-gpu`, `imgvwr-render-sw`, `imgvwr-render-vello-cpu`, `imgvwr-wayland`, `imgvwr-core` |  | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -72,7 +72,7 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), natural-sorted folder navigator, viewport zoom/pan maths, key bindings, headless viewer session, the `Clock` and `Files` ports | Wayland, drawing |
+| `imgvwr-core` | Domain and use cases | Loading and decoding images and animations (the format features), natural-sorted folder navigator, viewport zoom/pan maths, key bindings, headless viewer session, the `Clock` and `Files` ports | Wayland, drawing |
 | `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: toplevel surface, outputs and HiDPI scaling, SHM pool, raw pointers for dmabuf, keyboard/repeat and pointer/cursor input as plain events, key names | decoding, rasterization, the look |
 | `imgvwr-render` | Renderer contract | Plain rendering types (`Image`, `View`, `FilterMethod`, `Color`, `Pixels`) and shared mip-level helpers | GPU APIs, Wayland, decoding |
 | `imgvwr-render-sw` | Rasterizer (software) | Pure-Rust visible-region CPU pixel resampler with zero external graphics deps | `vello*`, `wgpu`, Wayland, decoding |

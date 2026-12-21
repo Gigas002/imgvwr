@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use imgvwr_core::clock::ManualClock;
+use imgvwr_core::loader::Bitmap;
+use imgvwr_core::navigator::Navigator;
 use imgvwr_wayland::InputEvent;
-use libimgvwr::clock::ManualClock;
-use libimgvwr::loader::Bitmap;
-use libimgvwr::navigator::Navigator;
 
 use super::*;
 use crate::screens::viewer::ImageHolder;
@@ -202,7 +202,7 @@ fn poll_fds_reports_signalled_and_idle_eventfds() {
 struct FakeDecoder {
     next_id: u64,
     /// Immediate cache hits by path.
-    cached: std::collections::HashMap<PathBuf, libimgvwr::loader::Media>,
+    cached: std::collections::HashMap<PathBuf, imgvwr_core::loader::Media>,
     /// Queue of outcomes to deliver on subsequent `poll_ready` calls.
     deliveries: std::collections::VecDeque<ReadyLoad>,
     /// Paths requested via `request_current`.
@@ -220,7 +220,7 @@ impl FakeDecoder {
         self.deliveries.push_back(ReadyLoad {
             request_id,
             path,
-            outcome: Ok(libimgvwr::loader::Media::Static(bitmap(width))),
+            outcome: Ok(imgvwr_core::loader::Media::Static(bitmap(width))),
         });
     }
 
@@ -228,7 +228,7 @@ impl FakeDecoder {
         self.deliveries.push_back(ReadyLoad {
             request_id,
             path,
-            outcome: Err(libimgvwr::loader::LoadError::UnsupportedFormat),
+            outcome: Err(imgvwr_core::loader::LoadError::UnsupportedFormat),
         });
     }
 }
@@ -326,7 +326,7 @@ fn async_cache_hit_switches_immediately_without_pending_decode() {
     let mut dec = FakeDecoder::default();
     dec.cached.insert(
         paths[1].clone(),
-        libimgvwr::loader::Media::Static(bitmap(9)),
+        imgvwr_core::loader::Media::Static(bitmap(9)),
     );
 
     let o = s.event_async(key("Right"), (800, 600), clock.now(), &files, &mut dec);

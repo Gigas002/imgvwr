@@ -9,13 +9,13 @@ use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use imgvwr_core::clock::ManualClock;
+use imgvwr_core::files::Files;
+use imgvwr_core::keybinds::{Key, KeybindMap};
 use imgvwr_render::{Color, FilterMethod, View};
 use imgvwr_wayland::InputEvent;
 use imgvwr_wayland::keyboard::RepeatTracker;
 use imgvwr_wayland::keys::keysym_from_str;
-use libimgvwr::clock::ManualClock;
-use libimgvwr::files::Files;
-use libimgvwr::keybinds::{Key, KeybindMap};
 
 use crate::screens::viewer::Options;
 #[cfg(feature = "png")]
@@ -23,7 +23,7 @@ use crate::screens::viewer::ViewerScreen;
 use crate::screens::viewer::view_model::FrameVm;
 use crate::ui::{Renderer, Window};
 #[cfg(feature = "png")]
-use libimgvwr::navigator::Navigator;
+use imgvwr_core::navigator::Navigator;
 
 /// A key by its name, as the window reports it (initial press).
 pub fn key(name: &str) -> InputEvent {
@@ -62,7 +62,7 @@ pub fn options() -> Options {
 #[cfg(feature = "png")]
 pub fn folder(names: &[&str]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("temp dir");
-    let png = include_bytes!("../../libimgvwr/tests/fixtures/4x4.png");
+    let png = include_bytes!("../../imgvwr-core/tests/fixtures/4x4.png");
     for name in names {
         let bytes = if name.starts_with("bad") {
             &png[..20]

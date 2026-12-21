@@ -1,4 +1,4 @@
-# libimgvwr
+# imgvwr-core
 
 imgvwr's library: decoding images and animations (the format features), the navigator
 over the images given and their folders, the viewport's zoom, pan and rotation, key

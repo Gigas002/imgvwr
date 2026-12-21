@@ -1,4 +1,4 @@
-//! The viewer, imgvwr's one screen: wraps `libimgvwr::session::Session` with
+//! The viewer, imgvwr's one screen: wraps `imgvwr_core::session::Session` with
 //! display options (`antialiasing`, `filter`), translating Wayland input into
 //! headless [`Command`]s; [`view_model`] builds the frame to draw and [`view`]
 //! draws it.
@@ -18,15 +18,17 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use imgvwr_core::async_loader::RequestOutcome;
+use imgvwr_core::files::Files;
+use imgvwr_core::keybinds::{Key, KeybindMap};
+use imgvwr_core::navigator::Navigator;
+#[cfg(test)]
+pub use imgvwr_core::session::ImageHolder;
+pub use imgvwr_core::session::{
+    Command, KeyAction, Outcome as EventOutcome, Session, SessionConfig,
+};
 use imgvwr_render::{Color, FilterMethod};
 use imgvwr_wayland::InputEvent;
-use libimgvwr::async_loader::RequestOutcome;
-use libimgvwr::files::Files;
-use libimgvwr::keybinds::{Key, KeybindMap};
-use libimgvwr::navigator::Navigator;
-#[cfg(test)]
-pub use libimgvwr::session::ImageHolder;
-pub use libimgvwr::session::{Command, KeyAction, Outcome as EventOutcome, Session, SessionConfig};
 use tracing::{info, warn};
 
 use crate::ui::AsyncDecoder;

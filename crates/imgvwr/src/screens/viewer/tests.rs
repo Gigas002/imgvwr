@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use libimgvwr::loader::Bitmap;
-use libimgvwr::session::fit_scale;
+use imgvwr_core::loader::Bitmap;
+use imgvwr_core::session::fit_scale;
 
 use super::*;
 use crate::testing::*;

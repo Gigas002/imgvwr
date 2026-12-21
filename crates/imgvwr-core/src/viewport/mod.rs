@@ -2,7 +2,7 @@
 //!
 //! [`ViewportState`] is pure data with no I/O or rendering. All mutating
 //! methods take explicit min/max parameters so the caller (the binary crate)
-//! drives policy from config values without `libimgvwr` knowing about config.
+//! drives policy from config values without `imgvwr-core` knowing about config.
 
 #[cfg(test)]
 mod tests;

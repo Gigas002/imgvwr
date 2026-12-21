@@ -3,9 +3,9 @@ mod tests;
 
 use std::path::PathBuf;
 
+use imgvwr_core::keybinds::{Key, KeybindMap};
 use imgvwr_render as renderer;
 use imgvwr_wayland::keys::keysym_from_str;
-use libimgvwr::keybinds::{Key, KeybindMap};
 
 use crate::{
     cli::Cli,

@@ -10,7 +10,7 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
-| `libimgvwr` | Domain and use cases | Loading and decoding images and animations (the format features), natural-sorted navigator, viewport zoom and pan maths, key bindings, headless viewer session, the `Clock` and `Files` ports |
+| `imgvwr-core` | Domain and use cases | Loading and decoding images and animations (the format features), natural-sorted navigator, viewport zoom and pan maths, key bindings, headless viewer session, the `Clock` and `Files` ports |
 | `imgvwr-wayland` | Platform (Wayland) | The Wayland connection: the window surface, outputs and HiDPI scaling, SHM buffers, raw handles for dmabuf, keyboard/pointer/cursor input as plain events, key names |
 | `imgvwr-render` | Renderer contract | Plain rendering types (`Image`, `View`, `FilterMethod`, `Color`, `Pixels`) and shared mip helpers |
 | `imgvwr-render-sw` | Rasterizer (software) | Pure-Rust zero-dependency visible-region pixel resampler |
