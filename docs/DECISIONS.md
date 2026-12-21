@@ -212,3 +212,15 @@ can also break an interface or raise the MSRV; the user decides with the trade-o
 front of them. **Alternatives**: waiting for dependabot's weekly pull request (no
 assessment of what the upgrade buys); upgrading majors without asking (surprise breakage).
 **Cost**: one more question in jobs where an upgrade is worth it.
+
+## 2026-12-21 Smallest commits, one changelog commit per job
+
+**Decision**: each commit is the smallest change that stands on its own (builds, passes the
+quick gate, carries its tests and the docs it makes true); CHANGELOG lines are written
+together in one `docs: update changelog` commit before a push (AGENTS.md rule 2,
+WORKFLOW.md § Commits). **Why**: small commits can be cherry-picked onto other branches and
+reverted alone; a CHANGELOG line in each commit makes nearly every cherry-pick conflict on
+`CHANGELOG.md`. **Alternatives**: the changelog line in each commit (complete commits, but
+conflicting cherry-picks); tests, code and docs in separate commits (a fix could be picked
+without its regression test, and a test-only commit fails on its own). **Cost**: a
+cherry-picked change needs its changelog line picked or written by hand.

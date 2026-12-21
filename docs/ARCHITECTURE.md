@@ -538,7 +538,8 @@ Docs are part of the change that makes them true:
 
 - **README.md**: what the program does, install, usage, configuration, exit codes. Each
   crate's own README says what it is for, what it may depend on, and how to use it.
-- **CHANGELOG.md**: every user-visible change gets a line under `## [Unreleased]`, in
+- **CHANGELOG.md**: every user-visible change gets a line under `## [Unreleased]`, written
+  with the job's other lines in one commit before a push (WORKFLOW.md § Commits), in
   Added / Changed / Deprecated / Removed / Fixed / Security. Write for users: what changed
   for them, not which function. No release date until the release is tagged.
 - **docs/**: anything a user or contributor needs beyond the README; this file when a rule
@@ -601,5 +602,6 @@ Forbidden crossings:
       bug fixes have a regression test that fails without the fix.
 - [ ] Performance-relevant changes have before/after numbers (§9).
 - [ ] New dependencies are current, maintained, justified in `DECISIONS.md`.
-- [ ] README, docs, examples and CHANGELOG match the change.
+- [ ] README, docs and examples match the change; its CHANGELOG line is in the job's
+      changelog commit.
 - [ ] `scripts/gates.sh quick` passes; the full `scripts/gates.sh` before a push.

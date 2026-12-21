@@ -16,8 +16,9 @@ Rules: `docs/ARCHITECTURE.md` §6–§8 and `docs/agents/WORKFLOW.md` (Commits, 
 4. Fix the cause, not the symptom. Check the same mistake elsewhere
    (ARCHITECTURE.md §8 lists the usual suspects).
 5. Prove the test: `git stash push -- <fixed files>`, test fails; `git stash pop`, passes.
-6. CHANGELOG line under `## [Unreleased]` → Fixed; docs if they described the bug.
+6. Docs if they described the bug.
 7. `scripts/gates.sh quick`, `scripts/stress.sh 20`, commit `fix(scope): ...` saying what
    happened, why, and how it was verified.
-8. Full `scripts/gates.sh`; fix what it finds in new commits.
+8. CHANGELOG line under `## [Unreleased]` → Fixed, in its own commit
+   (`docs: update changelog`); full `scripts/gates.sh`; fix what it finds in new commits.
 9. Report. Don't push.

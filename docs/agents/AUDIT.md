@@ -115,8 +115,8 @@ Most severe first, one commit per finding:
 2. Fix the code.
 3. **Prove the test**: `git stash push -- <the fixed source files>`, run the test and see
    it fail, `git stash pop`, see it pass.
-4. CHANGELOG line under Unreleased (Fixed / Security / Changed); docs that described the
-   old behaviour.
+4. Docs that described the old behaviour. The CHANGELOG line comes later, with the
+   others (§7).
 5. `scripts/gates.sh quick` and `scripts/stress.sh 20`, then commit: `fix(scope): ...` with
    what happened, why, and how it was verified (numbers for performance).
 
@@ -154,8 +154,10 @@ claims: every commit hash exists, every number came from a run. Commit it:
 
 ## 7. Version and wrap up
 
-1. Bump the version as [`RELEASE.md`](RELEASE.md) describes (minor before 1.0), in its own
+1. The changelog commit (WORKFLOW.md § Commits): a line under Unreleased (Fixed /
+   Security / Changed) for every user-visible fix, `docs: update changelog`.
+2. Bump the version as [`RELEASE.md`](RELEASE.md) describes (minor before 1.0), in its own
    commit: `chore: bump crates to X.Y.Z`. The CHANGELOG keeps `## [Unreleased]`: no date.
-2. `git worktree remove "$scratch/base"`; delete the scratch dir.
-3. Report to the user: the findings by severity, the numbers, what's left for them to
+3. `git worktree remove "$scratch/base"`; delete the scratch dir.
+4. Report to the user: the findings by severity, the numbers, what's left for them to
    decide. Don't push.

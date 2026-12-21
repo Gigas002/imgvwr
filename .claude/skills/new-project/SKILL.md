@@ -25,10 +25,11 @@ Checklist:
 4. Record the engineering choices you made in `docs/DECISIONS.md`.
 5. Plan: `docs/PLAN.md` from `docs/templates/PLAN.md`; commit; summarise it to the user;
    continue.
-6. Build: per step, tests first, implement, docs + CHANGELOG, `scripts/gates.sh quick`,
+6. Build: per step (smallest commits), tests first, implement, docs, `scripts/gates.sh quick`,
    `scripts/stress.sh 20` for new tests, measure hot paths, commit, tick Progress.
 7. Verify each milestone by running the release binary in a scratch HOME.
 8. Audit: `docs/agents/AUDIT.md` → `docs/AUDIT.md`.
-9. Release prep: `docs/agents/RELEASE.md`, no tag, no push.
+9. One changelog commit for the job (`docs: update changelog`); release prep:
+   `docs/agents/RELEASE.md`, no tag, no push.
 10. Full `scripts/gates.sh`; fix what it finds in new commits.
 11. Report: what was built, how to try it, what was verified (with numbers), open decisions.

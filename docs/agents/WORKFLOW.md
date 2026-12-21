@@ -120,8 +120,9 @@ For each step of the plan:
    core, use cases in the app crate, look in the design system, screens as state + view
    model + view), module folders with `tests.rs`, errors that name their input, nothing
    that panics on input, `Settings` only below the resolver.
-3. **Docs in the same change**: README, `examples/` (and their tests), `CHANGELOG.md`
-   under Unreleased, `DECISIONS.md` for any new dependency or design choice.
+3. **Docs in the same change**: README, `examples/` (and their tests), `DECISIONS.md` for
+   any new dependency or design choice. Not `CHANGELOG.md`: its lines come in one commit
+   at the end (§ Commits).
 4. **Quick gate**: `scripts/gates.sh quick`. Fix everything it reports; never skip a gate.
 5. **Stress** new or changed tests: `scripts/stress.sh 20`.
 6. **Measure** if the step touches a hot path: `scripts/measure.py`, before and after,
@@ -153,18 +154,20 @@ When the plan is done, audit the whole project: [`AUDIT.md`](AUDIT.md). It ends 
 
 ## 7. Release prep
 
-Follow [`RELEASE.md`](RELEASE.md) up to, not including, the tag: version bump, changelog,
-release build checked. Tag and push only when the user asks.
+Write the changelog commit first (§ Commits). Then follow [`RELEASE.md`](RELEASE.md) up
+to, not including, the tag: version bump, changelog review, release build checked. Tag and
+push only when the user asks.
 
 ## 8. Report
 
-First run the full `scripts/gates.sh` (every gate at every feature level): the branch must
-be ready to push. Fix what it finds in new commits, each passing the quick gate. Then end
+First write the changelog commit (§ Commits) if the job's commits have no lines yet. Then
+run the full `scripts/gates.sh` (every gate at every feature level): the branch must be
+ready to push. Fix what it finds in new commits, each passing the quick gate. Then end
 with a short report to the user:
 
 - What was built (or fixed), and how to try it: the one or two commands that show it.
-- What was verified and how: the full gates, stress runs, the scenarios run by hand, measurements
-  with numbers.
+- What was verified and how: the full gates, stress runs, the scenarios run by hand,
+  measurements with numbers.
 - Decisions you made that they may want to revisit, and what's left open.
 - The branch and commits; say plainly that nothing was pushed.
 
@@ -172,8 +175,15 @@ with a short report to the user:
 
 ## Commits
 
-- **One logical change per commit**, passing `scripts/gates.sh quick`. A fix, its test, its
-  changelog line and its docs travel together.
+- **The smallest possible commits**, each passing `scripts/gates.sh quick`: the smallest
+  change that stands on its own, with its own tests and the docs it makes true. A fix and
+  its regression test travel together; an unrelated cleanup, a rename or a dependency bump
+  found on the way is a commit of its own. Any commit must cherry-pick cleanly onto
+  another branch.
+- **CHANGELOG lines come last, in one commit.** Before a push (and before release prep or
+  the report, whichever comes first), add the lines for every user-visible commit of the
+  job under `## [Unreleased]` in one commit, `docs: update changelog`. Spread over every
+  commit, they would make each cherry-pick conflict on `CHANGELOG.md`.
 - Messages follow Conventional Commits: `feat(scope): ...`, `fix`, `perf`, `refactor`,
   `test`, `docs`, `ci`, `chore`; `!` for breaking (`refactor!: ...`). The body says why,
   what changed, and how it was verified (and the numbers, for performance).

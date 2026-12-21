@@ -31,8 +31,9 @@ Start from [`templates/PLAN.md`](../templates/PLAN.md).
 
 A good step:
 
-- Is one commit that passes `scripts/gates.sh quick`, small enough to review in one sitting
-  (as a rule of thumb, under ~400 changed lines).
+- Is one commit that passes `scripts/gates.sh quick`: the smallest change that stands on
+  its own and can be cherry-picked alone (WORKFLOW.md § Commits). A step that needs
+  several such changes is split into several steps.
 - Says what changes for the user or the code, which files or modules, and which tests
   prove it ("`config/`: `--output` flag; test: flag overrides file").
 - Has a "done when" that can be checked: a test passes, a command prints X.

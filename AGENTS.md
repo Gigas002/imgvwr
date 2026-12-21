@@ -42,9 +42,14 @@ These hold for every change. Details and reasons are in the linked docs.
    `scripts/gates.sh` (every gate at every feature level, as CI runs them) runs once,
    before a push and before reporting a job done, never on each commit. Never skip or
    weaken a gate to get a commit through.
-2. **One logical change per commit**, with its tests, docs and CHANGELOG line, in
-   Conventional Commits style. Stage files by name; never `git add -A`; check for stray
-   files (`*.profraw`, `lcov.info`, probes) before committing.
+2. **The smallest possible commits.** Each commit is the smallest change that stands on
+   its own: it builds, passes the quick gate, and carries its own tests and the docs it
+   makes true, nothing else. Never bundle unrelated changes: any commit must cherry-pick
+   cleanly onto another branch. CHANGELOG lines are not part of these commits: they are
+   written together in one `docs: update changelog` commit before a push
+   ([WORKFLOW.md](docs/agents/WORKFLOW.md) § Commits). Conventional Commits style. Stage
+   files by name; never `git add -A`; check for stray files (`*.profraw`, `lcov.info`,
+   probes) before committing.
 3. **Architecture is not optional.** Layers kept apart (domain without IO, use cases,
    design systems without domain logic, frontends that only read input and draw), the crate
    rules of [docs/CRATES.md](docs/CRATES.md), module folders with sibling `tests.rs`,
@@ -68,8 +73,9 @@ These hold for every change. Details and reasons are in the linked docs.
    the project (less code, better performance, a feature worth having), weigh its pros,
    cons and price (the code it changes, the risk) and ask the user in the QA selector
    (rule 9) whether to do it. Never upgrade a major silently.
-8. **Docs move with the code**: README, `examples/` (tested), `CHANGELOG.md` under
-   `## [Unreleased]` (never add a release date), `docs/PLAN.md` progress.
+8. **Docs move with the code**: README, `examples/` (tested), `docs/PLAN.md` progress;
+   `CHANGELOG.md` under `## [Unreleased]` (never add a release date) in the changelog
+   commit of rule 2.
 9. **Ask in advance, in the QA selector.** Before starting any job, ask every open
    question at once, through the question selector (never as prose questions in a reply):
    one decision per question, selectable options with the recommended one first, each
