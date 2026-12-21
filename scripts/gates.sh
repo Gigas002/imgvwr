@@ -4,9 +4,10 @@
 # Nothing may be committed while a gate fails.
 #
 #   scripts/gates.sh                 every gate, every feature level
+#   scripts/gates.sh quick           fmt, clippy and test at the default level only
 #   scripts/gates.sh STEP [LEVEL]    one gate, e.g. `clippy full` or `test minimal`
 #
-# Steps:  fmt typos crates deny clippy test doc
+# Steps:  quick fmt typos crates deny clippy test doc
 # Levels: minimal (--no-default-features), default, full (--all-features); clippy and
 #         test run all three when LEVEL is omitted.
 set -uo pipefail
@@ -46,6 +47,7 @@ step() {
     local step="$1" levels=("${@:2}")
     [ ${#levels[@]} -eq 0 ] && levels=(minimal default full)
     case "$step" in
+        quick) step fmt; step clippy default; step test default ;;
         fmt) run fmt cargo fmt --all -- --check ;;
         typos) need typos "cargo install typos-cli" && run typos typos ;;
         crates) need python3 "a Python 3 install" && run crates python3 scripts/check_crates.py ;;
@@ -63,7 +65,7 @@ step() {
                 run "test $level" cargo test "${LOCKED[@]}" --workspace $flag
             done ;;
         doc) RUSTDOCFLAGS="${RUSTDOCFLAGS:--D warnings}" run doc cargo doc "${LOCKED[@]}" --workspace --no-deps --all-features ;;
-        *) echo "unknown step '$step' (fmt typos crates deny clippy test doc)" >&2; exit 2 ;;
+        *) echo "unknown step '$step' (quick fmt typos crates deny clippy test doc)" >&2; exit 2 ;;
     esac
 }
 

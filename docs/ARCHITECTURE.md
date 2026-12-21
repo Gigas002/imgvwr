@@ -513,7 +513,8 @@ run the same commands in CI.
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features` |
 
 Levels: `--no-default-features`, none, `--all-features`. One step at one level:
-`scripts/gates.sh clippy full`.
+`scripts/gates.sh clippy full`; formatting, clippy and tests at the default level only:
+`scripts/gates.sh quick`.
 
 Also, outside the gates:
 
