@@ -273,3 +273,10 @@ template's other projects. **Alternatives**: the crates at the root (the old lay
 chose the template's names for this project. crates.io keeps `libimgvwr` at its last
 version; `imgvwr-core` is a new name there. **Alternatives**: keep `libimgvwr` (no rename
 for dependents, but unlike the template).
+
+## 2026-12-21 crates.io publishing off for now
+
+**Decision**: `deploy.yml`'s crates.io job is commented out; a tag makes the GitHub
+release only. **Why**: the user stopped crates.io publishing until they decide what
+happens there to the renamed crates. **Alternatives**: keep publishing (it would publish
+the new names before that decision).

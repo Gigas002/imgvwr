@@ -59,6 +59,8 @@ git push origin v0.4.0
 3. Publishes each crate in `PUBLISH_CRATES`, in that order (dependencies first:
    [`docs/CRATES.md`](../CRATES.md)'s graph from the bottom up), to crates.io
    (`CARGO_REGISTRY_TOKEN`). A crate with `publish = false` is left out of the list.
+   **That job is commented out for now**: a tag makes the GitHub release only; uncomment
+   `publish-crates-io` in `deploy.yml` to publish again.
 
 `workflow_dispatch` builds the archives without releasing, to try the pipeline.
 
@@ -66,5 +68,5 @@ git push origin v0.4.0
 
 | Secret | Used for | Without it |
 | ------ | -------- | ---------- |
-| `CARGO_REGISTRY_TOKEN` | publishing to crates.io (`deploy.yml`) | the publish jobs fail after the GitHub release |
+| `CARGO_REGISTRY_TOKEN` | publishing to crates.io (`deploy.yml`, commented out for now) | the publish jobs fail after the GitHub release |
 | `CODECOV_TOKEN` | uploading coverage (`test.yml`) | the upload step fails, the job doesn't |
