@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The crates moved into `crates/`, each in the folder of its name.
+- **Breaking**: `libimgvwr` is now `imgvwr-core` (Rust path `imgvwr_core`);
+  depend on `imgvwr-core` instead.
+- Tags no longer publish to crates.io for now: a release is on GitHub only.
+
 ## [1.3.0] - 2026-12-18
 
 Breaking build/internal API changes: Cargo feature `gpu-gles` is renamed to `gpu-egl`, `imgvwr-gui-ui` is replaced by dedicated `imgvwr-render*` crates, `WaylandContext::dispatch` is replaced by non-blocking `AsFd`/`prepare_read`/`dispatch_pending`, and `InputEvent::Key` is now `InputEvent::Key { sym, repeat }`.
