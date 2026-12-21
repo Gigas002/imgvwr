@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Quality gates (docs/ARCHITECTURE.md §11): the checks of the lint (with the crate rules),
 # typos, deny, test and doc workflows, run locally, so a green local run means green CI.
-# Nothing may be committed while a gate fails.
+# `quick` passes before every commit; the full run before every push and before an agent
+# reports a job done.
 #
 #   scripts/gates.sh                 every gate, every feature level
 #   scripts/gates.sh quick           fmt, clippy and test at the default level only

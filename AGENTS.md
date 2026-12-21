@@ -37,8 +37,11 @@ Tools the gates need: `typos` (`cargo install typos-cli`), `cargo-deny`, Python 
 
 These hold for every change. Details and reasons are in the linked docs.
 
-1. **Gates before every commit.** `scripts/gates.sh` must pass; never skip or weaken a gate
-   to get a commit through. CI's workflows run the same commands.
+1. **Quick gate before every commit, all gates before a push.** `scripts/gates.sh quick`
+   (fmt, clippy and tests at the default level) must pass before each commit; the full
+   `scripts/gates.sh` (every gate at every feature level, as CI runs them) runs once,
+   before a push and before reporting a job done, never on each commit. Never skip or
+   weaken a gate to get a commit through.
 2. **One logical change per commit**, with its tests, docs and CHANGELOG line, in
    Conventional Commits style. Stage files by name; never `git add -A`; check for stray
    files (`*.profraw`, `lcov.info`, probes) before committing.

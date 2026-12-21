@@ -7,13 +7,14 @@ description: Fix a bug in a project made from this Rust template ("X crashes whe
 
 Rules: `docs/ARCHITECTURE.md` §6–§8 and `docs/agents/WORKFLOW.md` (Commits, Hard limits).
 
-1. Orient: `git status`, `git log`; `scripts/gates.sh` to see the starting state.
+1. Orient: `git status`, `git log`; `scripts/gates.sh quick` to see the starting state.
 2. Reproduce: a test in the affected module's `tests.rs` (or `tests/` for the binary) that
    fails the way the bug report says. If it can't be reproduced, say so and stop.
 3. Fix the cause, not the symptom. Check the same mistake elsewhere
    (ARCHITECTURE.md §8 lists the usual suspects).
 4. Prove the test: `git stash push -- <fixed files>`, test fails; `git stash pop`, passes.
 5. CHANGELOG line under `## [Unreleased]` → Fixed; docs if they described the bug.
-6. `scripts/gates.sh`, `scripts/stress.sh 20`, commit `fix(scope): ...` saying what
+6. `scripts/gates.sh quick`, `scripts/stress.sh 20`, commit `fix(scope): ...` saying what
    happened, why, and how it was verified.
-7. Report. Don't push.
+7. Full `scripts/gates.sh`; fix what it finds in new commits.
+8. Report. Don't push.

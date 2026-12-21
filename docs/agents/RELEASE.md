@@ -23,7 +23,7 @@ version = "0.4.0"
 # ... every crate listed there
 ```
 
-Then `cargo build` (which updates `Cargo.lock`), `scripts/gates.sh`, and commit
+Then `cargo build` (which updates `Cargo.lock`), `scripts/gates.sh quick`, and commit
 `chore: bump crates to 0.4.0` with `Cargo.toml` and `Cargo.lock`.
 
 ## 2. Changelog

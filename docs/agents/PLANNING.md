@@ -31,7 +31,7 @@ Start from [`templates/PLAN.md`](../templates/PLAN.md).
 
 A good step:
 
-- Is one commit that leaves the gates green, small enough to review in one sitting
+- Is one commit that passes `scripts/gates.sh quick`, small enough to review in one sitting
   (as a rule of thumb, under ~400 changed lines).
 - Says what changes for the user or the code, which files or modules, and which tests
   prove it ("`config/`: `--output` flag; test: flag overrides file").

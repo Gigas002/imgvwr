@@ -10,7 +10,7 @@ Follow `docs/agents/WORKFLOW.md`, phases 0 to 8, in order. Read it now, with
 
 Checklist:
 
-1. Orient: `git status`, `git log`, `scripts/gates.sh` once.
+1. Orient: `git status`, `git log`, `scripts/gates.sh quick` once.
 2. Ask first, in the QA selector (AGENTS.md rule 9: options with pros and cons, the
    recommended one first), all in one batch: the license (MIT, `MIT OR Apache-2.0`,
    Apache-2.0, MPL-2.0, GPL-3.0-only, or any SPDX expression), the UI (`--ui tui` or
@@ -18,14 +18,15 @@ Checklist:
    effects). Wait for the answers; never pick these yourself.
 3. Bootstrap: `scripts/init.sh <name> --ui <tui|none> --description "<line>" --license
    "<SPDX>"` (for a library only, `--ui none`, then delete `crates/<name>/` and its
-   entries); for anything but MIT, put the license's official text in `LICENSE`; gates,
+   entries); for anything but MIT, put the license's official text in `LICENSE`; quick gate,
    commit.
 4. Record the engineering choices you made in `docs/DECISIONS.md`.
 5. Plan: `docs/PLAN.md` from `docs/templates/PLAN.md`; commit; summarise it to the user;
    continue.
-6. Build: per step, tests first, implement, docs + CHANGELOG, `scripts/gates.sh`,
+6. Build: per step, tests first, implement, docs + CHANGELOG, `scripts/gates.sh quick`,
    `scripts/stress.sh 20` for new tests, measure hot paths, commit, tick Progress.
 7. Verify each milestone by running the release binary in a scratch HOME.
 8. Audit: `docs/agents/AUDIT.md` → `docs/AUDIT.md`.
 9. Release prep: `docs/agents/RELEASE.md`, no tag, no push.
-10. Report: what was built, how to try it, what was verified (with numbers), open decisions.
+10. Full `scripts/gates.sh`; fix what it finds in new commits.
+11. Report: what was built, how to try it, what was verified (with numbers), open decisions.

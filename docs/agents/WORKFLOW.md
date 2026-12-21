@@ -32,9 +32,9 @@ Before changing anything:
 3. If `docs/PLAN.md` exists, read it: its Progress section says what's done and what's
    next. It's the memory that survives between sessions.
 4. If `scripts/init.sh` exists, this is still the raw template: phase 1 comes first.
-5. Run `scripts/gates.sh` once: know whether the tree is green before you start. A failure
-   that predates you gets fixed in its own commit first (or reported, if it isn't yours to
-   fix).
+5. Run `scripts/gates.sh quick` once: know whether the tree is green before you start. A
+   failure that predates you gets fixed in its own commit first (or reported, if it isn't
+   yours to fix).
 
 ## 1. Bootstrap (raw template only)
 
@@ -58,7 +58,7 @@ Before changing anything:
    official, unmodified text there (the SPDX license list links it), never a version
    written from memory. For a choice like `MIT OR Apache-2.0`, use one file per license
    (`LICENSE-MIT`, `LICENSE-APACHE`) instead of `LICENSE`.
-5. `scripts/gates.sh`, then commit: `chore: initialise <name> from the template`.
+5. `scripts/gates.sh quick`, then commit: `chore: initialise <name> from the template`.
 
 The counter and greeting code in the template's crates is a placeholder; so is the TUI's
 `home` screen and `counter_panel` widget, kept as the pattern to copy. Replace them as the
@@ -110,7 +110,7 @@ For each step of the plan:
    that panics on input, `Settings` only below the resolver.
 3. **Docs in the same change**: README, `examples/` (and their tests), `CHANGELOG.md`
    under Unreleased, `DECISIONS.md` for any new dependency or design choice.
-4. **Gates**: `scripts/gates.sh`. Fix everything it reports; never skip a gate.
+4. **Quick gate**: `scripts/gates.sh quick`. Fix everything it reports; never skip a gate.
 5. **Stress** new or changed tests: `scripts/stress.sh 20`.
 6. **Measure** if the step touches a hot path: `scripts/measure.py`, before and after,
    numbers in the commit message.
@@ -119,7 +119,7 @@ For each step of the plan:
    step itself, or as `docs: update plan progress`.
 
 If a step turns out wrong or too big, change the plan first (and say why in its log),
-then continue. Keep the tree green between steps: every commit passes the gates.
+then continue. Keep the tree green between steps: every commit passes the quick gate.
 
 ## 5. Verify
 
@@ -146,10 +146,12 @@ release build checked. Tag and push only when the user asks.
 
 ## 8. Report
 
-End with a short report to the user:
+First run the full `scripts/gates.sh` (every gate at every feature level): the branch must
+be ready to push. Fix what it finds in new commits, each passing the quick gate. Then end
+with a short report to the user:
 
 - What was built (or fixed), and how to try it: the one or two commands that show it.
-- What was verified and how: gates, stress runs, the scenarios run by hand, measurements
+- What was verified and how: the full gates, stress runs, the scenarios run by hand, measurements
   with numbers.
 - Decisions you made that they may want to revisit, and what's left open.
 - The branch and commits; say plainly that nothing was pushed.
@@ -158,7 +160,7 @@ End with a short report to the user:
 
 ## Commits
 
-- **One logical change per commit**, leaving the gates green. A fix, its test, its
+- **One logical change per commit**, passing `scripts/gates.sh quick`. A fix, its test, its
   changelog line and its docs travel together.
 - Messages follow Conventional Commits: `feat(scope): ...`, `fix`, `perf`, `refactor`,
   `test`, `docs`, `ci`, `chore`; `!` for breaking (`refactor!: ...`). The body says why,

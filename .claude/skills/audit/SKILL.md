@@ -12,8 +12,9 @@ Follow `docs/agents/AUDIT.md` exactly; the report follows `docs/templates/AUDIT.
 2. Read every file against the checklist in `docs/agents/AUDIT.md` §2.
 3. Reproduce each suspicion (probe test or the binary in a scratch HOME); assign severity.
 4. Fix most severe first, one commit each: regression test proven to fail without the fix,
-   CHANGELOG, gates, stress.
-5. Measure after (same scenarios, `scripts/measure.py`, interleaved with the base), coverage.
+   CHANGELOG, quick gate, stress.
+5. Full `scripts/gates.sh` on the final tree. Measure after (same scenarios,
+   `scripts/measure.py`, interleaved with the base), coverage.
 6. Write and commit `docs/AUDIT.md`; check every hash and number in it.
 7. Bump the version (`docs/agents/RELEASE.md`), CHANGELOG stays Unreleased.
 8. Report findings by severity with numbers and open decisions. Don't push.

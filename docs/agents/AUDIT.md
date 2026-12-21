@@ -116,7 +116,7 @@ Most severe first, one commit per finding:
    it fail, `git stash pop`, see it pass.
 4. CHANGELOG line under Unreleased (Fixed / Security / Changed); docs that described the
    old behaviour.
-5. `scripts/gates.sh` and `scripts/stress.sh 20`, then commit: `fix(scope): ...` with
+5. `scripts/gates.sh quick` and `scripts/stress.sh 20`, then commit: `fix(scope): ...` with
    what happened, why, and how it was verified (numbers for performance).
 
 Not everything gets fixed. A finding is **accepted** when fixing it is a product decision
@@ -126,6 +126,9 @@ behaviour they may rely on, or when an architecture finding has more than one re
 fix.
 
 ## 5. Measure after
+
+Run the full `scripts/gates.sh` on the final tree first; fix what it finds as more
+findings.
 
 Run the same scenarios on the final tree against the base binary, with
 `scripts/measure.py`, in one invocation so the runs interleave:

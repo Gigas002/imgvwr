@@ -497,10 +497,13 @@ features you use (`default-features = false` where the defaults are heavy).
 
 ---
 
-## 11. Quality gates: required before every commit
+## 11. Quality gates: quick before every commit, all before a push
 
 `scripts/gates.sh` runs them all locally; the lint, typos, deny, test and doc workflows
-run the same commands in CI.
+run the same commands in CI. They are heavy (clippy and tests three times), so they run
+once, before a push and before a job is reported done. Every commit passes
+`scripts/gates.sh quick` (formatting, clippy and tests at the default level), so each
+commit builds and passes its tests on its own.
 
 | Gate | Command |
 | ---- | ------- |
@@ -596,4 +599,4 @@ Forbidden crossings:
 - [ ] Performance-relevant changes have before/after numbers (§9).
 - [ ] New dependencies are current, maintained, justified in `DECISIONS.md`.
 - [ ] README, docs, examples and CHANGELOG match the change.
-- [ ] `scripts/gates.sh` passes.
+- [ ] `scripts/gates.sh quick` passes; the full `scripts/gates.sh` before a push.

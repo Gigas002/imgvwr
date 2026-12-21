@@ -63,7 +63,7 @@ Not measured: <what, and why>.
 | Area | Finding | Status |
 | ---- | ------- | ------ |
 | Coverage | <X % → Y % of lines (`scripts/coverage.sh`).> | <...> |
-| Gates | <fmt, typos, deny, clippy and tests at three levels, docs: pass on every commit? Which failed at the base, until which commit?> | OK |
+| Gates | <fmt, typos, deny, clippy and tests at three levels, docs: the quick gate on every commit, the full run at the end? Which failed at the base, until which commit?> | OK |
 | Flaky tests | <`scripts/stress.sh 20` at the base and after each commit.> | OK |
 
 ## 7. Architecture and layers

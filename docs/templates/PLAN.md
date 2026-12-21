@@ -73,7 +73,8 @@ view model: <fields>; widgets: <...>; design system: <atoms/molecules needed>
 
 ## Milestones and steps
 
-Each step is one commit that leaves `scripts/gates.sh` green.
+Each step is one commit that passes `scripts/gates.sh quick`; the full `scripts/gates.sh`
+runs before a push.
 
 ### 1. Walking skeleton: <the thinnest end-to-end path>
 
