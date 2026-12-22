@@ -325,3 +325,16 @@ configure acks, ping/pong, decorations, the frame callbacks and the pointer fram
 sctk's protocol versions. **Alternatives**: keeping the raw `wayland-client` code.
 **Cost**: a dependency with its own release pace; `imgvwr-wayland` no longer depends on
 rustix.
+
+## 2026-12-22 The keymap is read, not mapped
+
+**Decision** (the user asked for every `unsafe` block that has a safe form without losing
+speed to go): the keymap the compositor sends is read with one positional read (`pread`,
+`FileExt::read_exact_at` at offset 0) and compiled with `xkb::Keymap::new_from_string`,
+instead of `unsafe` `Keymap::new_from_fd`, which maps it. **Why**: no `unsafe`; a
+positional read neither uses nor moves a file offset the compositor may share between
+clients; a file shorter than the size it announced is an error instead of a `SIGBUS`.
+**Alternatives**: keeping the mapping. **Cost**: one copy of the keymap (a few dozen
+kilobytes) per `wl_keyboard.keymap`, which comes at start and on a layout change.
+The one `unsafe` block left is the GPU surface on the raw Wayland handles
+(`create_surface_unsafe`), which has no safe form.
