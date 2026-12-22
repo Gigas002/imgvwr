@@ -41,21 +41,15 @@ pub struct KeyboardState {
 /// Takes ownership of `fd`; the caller should not close it separately.
 ///
 /// # Errors
-/// Returns an error if the memory-map or keymap compilation fails.
+/// Returns an error if reading the keymap or compiling it fails.
 pub fn update_keymap(fd: OwnedFd, size: u32) -> io::Result<KeyboardState> {
     let context = xkb::Context::new(CONTEXT_NO_FLAGS);
-    // SAFETY: the compositor sent `fd` as a keymap of `size` bytes (wl_keyboard.keymap),
-    // which xkbcommon maps read-only for the call.
-    #[allow(unsafe_code)]
-    let keymap = unsafe {
-        xkb::Keymap::new_from_fd(
-            &context,
-            fd,
-            size as usize,
-            KEYMAP_FORMAT_TEXT_V1,
-            KEYMAP_COMPILE_NO_FLAGS,
-        )
-    }?
+    let keymap = xkb::Keymap::new_from_string(
+        &context,
+        read_keymap(fd, size)?,
+        KEYMAP_FORMAT_TEXT_V1,
+        KEYMAP_COMPILE_NO_FLAGS,
+    )
     .ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
@@ -68,6 +62,22 @@ pub fn update_keymap(fd: OwnedFd, size: u32) -> io::Result<KeyboardState> {
         keymap,
         state,
     })
+}
+
+/// The keymap text the compositor sent: `size` bytes from the start of `fd`. Read at
+/// offset 0 (`pread`), so a file offset the compositor shares between clients is neither
+/// used nor moved; one copy of a few dozen kilobytes per keymap, where a mapping needed
+/// `unsafe`.
+pub(crate) fn read_keymap(fd: OwnedFd, size: u32) -> io::Result<String> {
+    use std::os::unix::fs::FileExt;
+
+    let mut bytes = vec![0; size as usize];
+    std::fs::File::from(fd).read_exact_at(&mut bytes, 0)?;
+    // The size counts the text's terminating NUL.
+    if let Some(end) = bytes.iter().position(|&b| b == 0) {
+        bytes.truncate(end);
+    }
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
 /// Feed a key event into `keyboard_state` and return its [`KeyTransition`].

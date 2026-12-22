@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - **Breaking**: `libimgvwr` is now `imgvwr-core` (Rust path `imgvwr_core`);
   depend on `imgvwr-core` instead.
 - Tags no longer publish to crates.io for now: a release is on GitHub only.
+- The keymap the compositor sends is read instead of mapped: one `unsafe` block fewer.
 - The Wayland window is built on smithay-client-toolkit, at its protocol versions
   (`xdg_wm_base` 6, `wl_seat` 10, `wp_cursor_shape_manager_v1` 2). Performance: no
   change expected, by reading the code (not measured): the same two buffers alternate
