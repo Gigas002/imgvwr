@@ -189,11 +189,14 @@ const KEYMAP: &str = "xkb_keymap {
 /// offset left at the end (as after another client read the same open file).
 fn keymap_fd(text: &str) -> (std::os::fd::OwnedFd, u32) {
     use std::io::Write;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
+    // Tests run in parallel: each call gets a file of its own.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let path = std::env::temp_dir().join(format!(
         "imgvwr-keymap-test-{}-{}",
         std::process::id(),
-        text.len()
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let mut file = std::fs::OpenOptions::new()
         .read(true)
