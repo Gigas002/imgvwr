@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
 ### Changed
 
 - The crates moved into `crates/`, each in the folder of its name.
