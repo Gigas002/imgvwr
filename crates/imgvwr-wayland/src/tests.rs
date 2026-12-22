@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::keyboard::RepeatTracker;
+use super::keyboard::{RepeatTracker, read_keymap, update_keymap};
 use super::{CursorShapeState, ScaleState, ScrollFrame};
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape;
 
@@ -175,4 +175,52 @@ fn cursor_shape_switches_between_default_and_grabbing_using_enter_serial() {
     cs.on_leave();
     assert_eq!(cs.on_left_button(false), None);
     assert_eq!(cs.on_enter(99), (99, Shape::Default));
+}
+
+/// A keymap that compiles without xkeyboard-config's include files.
+const KEYMAP: &str = "xkb_keymap {
+    xkb_keycodes { <AC01> = 38; };
+    xkb_types { };
+    xkb_compat { };
+    xkb_symbols { key <AC01> { [ a ] }; };
+};";
+
+/// An fd over `text` and its terminating NUL, as a compositor sends it, with the file
+/// offset left at the end (as after another client read the same open file).
+fn keymap_fd(text: &str) -> (std::os::fd::OwnedFd, u32) {
+    use std::io::Write;
+
+    let path = std::env::temp_dir().join(format!(
+        "imgvwr-keymap-test-{}-{}",
+        std::process::id(),
+        text.len()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .expect("create the keymap file");
+    std::fs::remove_file(&path).expect("unlink the keymap file");
+    file.write_all(text.as_bytes()).expect("write the keymap");
+    file.write_all(&[0]).expect("write the NUL");
+    (file.into(), text.len() as u32 + 1)
+}
+
+#[test]
+fn a_keymap_is_read_from_the_start_without_its_nul() {
+    let (fd, size) = keymap_fd(KEYMAP);
+    assert_eq!(read_keymap(fd, size).expect("read"), KEYMAP);
+}
+
+#[test]
+fn a_keymap_shorter_than_its_size_is_an_error() {
+    let (fd, size) = keymap_fd("xkb_keymap { };");
+    assert!(read_keymap(fd, size + 10).is_err());
+}
+
+#[test]
+fn a_keymap_from_the_compositor_compiles() {
+    let (fd, size) = keymap_fd(KEYMAP);
+    assert!(update_keymap(fd, size).is_ok());
 }
