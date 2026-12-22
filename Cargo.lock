@@ -922,7 +922,7 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "imgvwr"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-core"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "image",
  "jxl",
@@ -955,11 +955,11 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-render"
-version = "1.3.0"
+version = "1.4.0"
 
 [[package]]
 name = "imgvwr-render-gpu"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "imgvwr-render",
  "pollster",
@@ -970,14 +970,14 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-render-sw"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "imgvwr-render",
 ]
 
 [[package]]
 name = "imgvwr-render-vello-cpu"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "imgvwr-render",
  "vello_cpu",
@@ -985,7 +985,7 @@ dependencies = [
 
 [[package]]
 name = "imgvwr-wayland"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "memmap2",
  "smithay-client-toolkit",
