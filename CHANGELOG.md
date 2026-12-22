@@ -10,6 +10,16 @@ All notable changes to this project will be documented in this file.
 - **Breaking**: `libimgvwr` is now `imgvwr-core` (Rust path `imgvwr_core`);
   depend on `imgvwr-core` instead.
 - Tags no longer publish to crates.io for now: a release is on GitHub only.
+- The Wayland window is built on smithay-client-toolkit, at its protocol versions
+  (`xdg_wm_base` 6, `wl_seat` 10, `wp_cursor_shape_manager_v1` 2). Performance: no
+  change expected, by reading the code (not measured): the same two buffers alternate
+  on release as before.
+- **Breaking** for code using `imgvwr-wayland` directly: its `shm` module is removed.
+
+### Fixed
+
+- On compositors without `wl_surface.preferred_buffer_scale`, the window renders at the
+  integer scale of the outputs it is on instead of 1.
 
 ## [1.3.0] - 2026-12-18
 

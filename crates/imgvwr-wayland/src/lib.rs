@@ -8,13 +8,18 @@
 //! [`WaylandContext::prepare_read`], [`WaylandContext::dispatch_pending`], and
 //! `AsFd`) so the frontend owns the `poll()` loop.
 //!
+//! The protocol work is smithay-client-toolkit's (sctk) where it has a module: the
+//! registry, the compositor and its scale, outputs, the xdg window and its decorations,
+//! the seat and pointer, shared memory and the cursor shape. Raw dispatch is left for
+//! what it doesn't wrap or wraps in a way that doesn't fit: fractional scaling and the
+//! viewporter (not in sctk), the keyboard (sctk's needs its xkbcommon feature and
+//! repeats keys only through calloop), and the buffers' release (two fixed slots).
+//!
 //! Submodules:
-//! - [`shm`]: SHM pool backed by a `memfd` (Phase 5.1)
 //! - [`keyboard`]: xkbcommon keymap and key-event handling (Phase 5.2)
 
 pub mod keyboard;
 pub mod keys;
-pub mod shm;
 #[cfg(test)]
 mod tests;
 
@@ -24,35 +29,43 @@ use std::{
     time::Duration,
 };
 
+use smithay_client_toolkit::{
+    compositor::{CompositorHandler, CompositorState, FrameCallbackData},
+    delegate_dispatch2, delegate_registry,
+    output::{OutputHandler, OutputState},
+    registry::{ProvidesRegistryState, RegistryState},
+    registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        pointer::{
+            PointerEvent, PointerEventKind, PointerHandler, cursor_shape::CursorShapeManager,
+        },
+    },
+    shell::{
+        WaylandSurface,
+        xdg::{
+            XdgShell,
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
+        },
+    },
+    shm::{Shm, ShmHandler, raw::RawPool},
+};
 #[cfg(feature = "decorations")]
 use tracing::warn;
 use tracing::{debug, info};
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
-    protocol::{
-        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat,
-        wl_shm, wl_shm_pool, wl_surface,
-    },
+    globals::registry_queue_init,
+    protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
-use wayland_protocols::{
-    wp::{
-        cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1},
-        fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
-        viewporter::client::{wp_viewport, wp_viewporter},
-    },
-    xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+use wayland_protocols::wp::{
+    cursor_shape::v1::client::wp_cursor_shape_device_v1,
+    fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
+    viewporter::client::{wp_viewport, wp_viewporter},
 };
 
-#[cfg(feature = "decorations")]
-use wayland_protocols::xdg::decoration::zv1::client::{
-    zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
-};
-
-use crate::{
-    keyboard::{KeyTransition, KeyboardState, RepeatTracker, key_event, update_keymap},
-    shm::ShmPool,
-};
+use crate::keyboard::{KeyTransition, KeyboardState, RepeatTracker, key_event, update_keymap};
 
 /// Linux evdev code of the left mouse button, the one that drags the image.
 const BTN_LEFT: u32 = 0x110;
@@ -235,26 +248,23 @@ impl CursorShapeState {
 pub struct WaylandState {
     qh: QueueHandle<WaylandState>,
 
-    // Globals bound from the registry
-    compositor: Option<wl_compositor::WlCompositor>,
-    wl_shm: Option<wl_shm::WlShm>,
-    xdg_wm_base: Option<xdg_wm_base::XdgWmBase>,
+    // Globals, through sctk where it has them
+    registry: RegistryState,
+    output_state: OutputState,
+    seat_state: SeatState,
+    compositor: CompositorState,
+    shm: Shm,
+    xdg_shell: XdgShell,
     seat: Option<wl_seat::WlSeat>,
     viewporter: Option<wp_viewporter::WpViewporter>,
     fractional_scale_manager: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
-    cursor_shape_manager: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+    cursor_shape_manager: Option<CursorShapeManager>,
 
-    #[cfg(feature = "decorations")]
-    decoration_manager: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
-    #[cfg(feature = "decorations")]
-    toplevel_decoration: Option<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1>,
-
-    // Surface objects created after the first roundtrip
+    // The window, created at connect
+    window: Option<Window>,
     surface: Option<wl_surface::WlSurface>,
     viewport: Option<wp_viewport::WpViewport>,
     fractional_scale: Option<wp_fractional_scale_v1::WpFractionalScaleV1>,
-    xdg_surface: Option<xdg_surface::XdgSurface>,
-    xdg_toplevel: Option<xdg_toplevel::XdgToplevel>,
     scale: ScaleState,
 
     // Input objects and state
@@ -284,26 +294,34 @@ pub struct WaylandState {
 }
 
 impl WaylandState {
-    fn new(qh: QueueHandle<WaylandState>, initial_size: (u32, u32)) -> Self {
+    /// Bind the globals; `wl_compositor`, `wl_shm` and `xdg_wm_base` are required.
+    fn new(
+        globals: &wayland_client::globals::GlobalList,
+        qh: QueueHandle<WaylandState>,
+        initial_size: (u32, u32),
+    ) -> io::Result<Self> {
+        fn missing<E: std::fmt::Display>(global: &'static str) -> impl FnOnce(E) -> io::Error {
+            move |e| io::Error::new(io::ErrorKind::NotFound, format!("{global} not found: {e}"))
+        }
         let scale = ScaleState::new(initial_size);
-        WaylandState {
-            qh,
-            compositor: None,
-            wl_shm: None,
-            xdg_wm_base: None,
-            seat: None,
-            viewporter: None,
-            fractional_scale_manager: None,
-            cursor_shape_manager: None,
-            #[cfg(feature = "decorations")]
-            decoration_manager: None,
-            #[cfg(feature = "decorations")]
-            toplevel_decoration: None,
+        // sctk announces only seats that come later through `new_seat`.
+        let seat_state = SeatState::new(globals, &qh);
+        let seat = seat_state.seats().next();
+        Ok(WaylandState {
+            registry: RegistryState::new(globals),
+            output_state: OutputState::new(globals, &qh),
+            compositor: CompositorState::bind(globals, &qh).map_err(missing("wl_compositor"))?,
+            shm: Shm::bind(globals, &qh).map_err(missing("wl_shm"))?,
+            xdg_shell: XdgShell::bind(globals, &qh).map_err(missing("xdg_wm_base"))?,
+            seat_state,
+            seat,
+            viewporter: globals.bind(&qh, 1..=1, ()).ok(),
+            fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
+            cursor_shape_manager: CursorShapeManager::bind(globals, &qh).ok(),
+            window: None,
             surface: None,
             viewport: None,
             fractional_scale: None,
-            xdg_surface: None,
-            xdg_toplevel: None,
             scale,
             keyboard: None,
             keyboard_state: None,
@@ -320,7 +338,8 @@ impl WaylandState {
             needs_redraw: false,
             window_size: scale.physical_size(),
             pending_events: Vec::new(),
-        }
+            qh,
+        })
     }
 
     /// Recompute `window_size` from `scale` and apply either
@@ -356,7 +375,7 @@ impl WaylandState {
         if self.cursor_shape_device.is_none()
             && let (Some(mgr), Some(pointer)) = (&self.cursor_shape_manager, &self.pointer)
         {
-            self.cursor_shape_device = Some(mgr.get_pointer(pointer, qh, ()));
+            self.cursor_shape_device = Some(mgr.get_shape_device(pointer, qh));
             debug!("enabled wp_cursor_shape_v1");
         }
     }
@@ -384,7 +403,7 @@ impl WaylandState {
 
     /// Expose `wl_shm` for Phase 6 buffer creation.
     pub fn wl_shm(&self) -> Option<&wl_shm::WlShm> {
-        self.wl_shm.as_ref()
+        Some(self.shm.wl_shm())
     }
 
     /// Expose the `wl_surface` for attaching buffers.
@@ -418,8 +437,9 @@ pub struct WaylandContext {
 /// buffer the compositor has released, never into the one it may still be
 /// reading.
 struct ShmBuffers {
-    pool: ShmPool,
-    wl_pool: wl_shm_pool::WlShmPool,
+    /// sctk's pool: the shared memory, its mapping and the `wl_shm_pool`, destroyed
+    /// with it.
+    pool: RawPool,
     size: (u32, u32),
     buffers: [wl_buffer::WlBuffer; 2],
 }
@@ -429,46 +449,24 @@ impl Drop for ShmBuffers {
         for buffer in &self.buffers {
             buffer.destroy();
         }
-        self.wl_pool.destroy();
     }
 }
 
 impl WaylandContext {
     /// Connect to the Wayland compositor and initialise surfaces.
     ///
-    /// Performs two roundtrips: one to enumerate globals, one to receive the
+    /// Performs two roundtrips: sctk's to enumerate globals, one to receive the
     /// initial `xdg_toplevel::configure`.
     pub fn connect(initial_size: (u32, u32), use_decorations: bool) -> io::Result<Self> {
-        // Suppress unused-variable lint when the `decorations` feature is off.
-        #[cfg(not(feature = "decorations"))]
-        let _ = use_decorations;
-
         let conn = Connection::connect_to_env()
             .map_err(|e| io::Error::new(io::ErrorKind::ConnectionRefused, e))?;
-        let mut event_queue = conn.new_event_queue::<WaylandState>();
+        let (globals, mut event_queue) =
+            registry_queue_init::<WaylandState>(&conn).map_err(io::Error::other)?;
         let qh = event_queue.handle();
 
-        let mut state = WaylandState::new(qh.clone(), initial_size);
+        let mut state = WaylandState::new(&globals, qh.clone(), initial_size)?;
 
-        conn.display().get_registry(&qh, ());
-        event_queue
-            .roundtrip(&mut state)
-            .map_err(io::Error::other)?;
-
-        if state.compositor.is_none() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "wl_compositor not found",
-            ));
-        }
-        if state.xdg_wm_base.is_none() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "xdg_wm_base not found",
-            ));
-        }
-
-        let surface = state.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let surface = state.compositor.create_surface(&qh);
 
         // Attach wp_viewport + wp_fractional_scale_v1 when both globals are
         // advertised so fractional HiDPI renders at native physical pixels.
@@ -479,31 +477,39 @@ impl WaylandContext {
             debug!("enabled wp_fractional_scale_v1 + wp_viewporter");
         }
 
-        let xdg_surf = state
-            .xdg_wm_base
-            .as_ref()
-            .unwrap()
-            .get_xdg_surface(&surface, &qh, ());
-        let toplevel = xdg_surf.get_toplevel(&qh, ());
-        toplevel.set_app_id("imgvwr".to_string());
-
+        // Without the `decorations` feature, or with it turned off, no decoration
+        // object is made: the compositor's default stands, as before.
         #[cfg(feature = "decorations")]
-        if use_decorations {
-            if let Some(mgr) = &state.decoration_manager {
+        let decorations = if use_decorations {
+            if globals.contents().with_list(|list| {
+                list.iter()
+                    .any(|g| g.interface == "zxdg_decoration_manager_v1")
+            }) {
+                info!("compositor supports server-side decorations");
                 debug!("requesting server-side decorations");
-                state.toplevel_decoration = Some(mgr.get_toplevel_decoration(&toplevel, &qh, ()));
             } else {
                 warn!(
                     "compositor does not support zxdg_decoration_manager_v1; no server-side decorations"
                 );
             }
-        }
+            WindowDecorations::RequestServer
+        } else {
+            WindowDecorations::None
+        };
+        #[cfg(not(feature = "decorations"))]
+        let decorations = {
+            let _ = use_decorations;
+            WindowDecorations::None
+        };
 
-        surface.commit();
+        let window = state
+            .xdg_shell
+            .create_window(surface.clone(), decorations, &qh);
+        window.set_app_id("imgvwr");
+        window.commit();
 
         state.surface = Some(surface);
-        state.xdg_surface = Some(xdg_surf);
-        state.xdg_toplevel = Some(toplevel);
+        state.window = Some(window);
 
         event_queue
             .roundtrip(&mut state)
@@ -554,7 +560,7 @@ impl WaylandContext {
         };
 
         let shm = self.shm.as_mut().expect("buffers were just created");
-        draw(&mut shm.pool.as_mut_slice()[slot * frame_len..][..frame_len]);
+        draw(&mut shm.pool.mmap()[slot * frame_len..][..frame_len]);
 
         self.state.sync_scale();
         let surface = self
@@ -563,7 +569,7 @@ impl WaylandContext {
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "surface not available"))?;
         surface.attach(Some(&shm.buffers[slot]), 0, 0);
         surface.damage_buffer(0, 0, w as i32, h as i32);
-        surface.frame(self.state.qh(), ());
+        surface.frame(self.state.qh(), FrameCallbackData(surface.clone()));
         surface.commit();
         self.state.shm_busy[slot] = true;
         self.state.frame_pending = true;
@@ -589,29 +595,23 @@ impl WaylandContext {
 
     fn create_shm_buffers(&self, w: u32, h: u32) -> io::Result<ShmBuffers> {
         let frame_len = w as usize * h as usize * 4;
-        let pool_len = i32::try_from(frame_len * 2)
+        i32::try_from(frame_len * 2)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "window too large"))?;
-        let pool = ShmPool::create(pool_len as usize)?;
-        let wl_shm = self
-            .state
-            .wl_shm()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "wl_shm not bound"))?;
-        let wl_pool = wl_shm.create_pool(pool.fd(), pool_len, self.state.qh(), ());
-        let buffer = |slot: usize| {
-            wl_pool.create_buffer(
+        let mut pool = RawPool::new(frame_len * 2, &self.state.shm).map_err(io::Error::other)?;
+        let mut buffer = |slot: usize| {
+            pool.create_buffer(
                 (slot * frame_len) as i32,
                 w as i32,
                 h as i32,
                 w as i32 * 4,
                 wl_shm::Format::Argb8888,
-                self.state.qh(),
                 slot,
+                self.state.qh(),
             )
         };
         let buffers = [buffer(0), buffer(1)];
         Ok(ShmBuffers {
             pool,
-            wl_pool,
             size: (w, h),
             buffers,
         })
@@ -697,9 +697,9 @@ impl WaylandContext {
     /// The title is buffered and sent on the next Wayland socket flush (i.e.
     /// the next `flush` call or `commit_frame`).
     pub fn set_title(&mut self, title: &str) {
-        if let Some(toplevel) = &self.state.xdg_toplevel {
+        if let Some(window) = &self.state.window {
             debug!(title, "setting window title");
-            toplevel.set_title(title.to_string());
+            window.set_title(title);
         }
     }
 }
@@ -734,220 +734,251 @@ impl ReadGuard {
     }
 }
 
-// ── Dispatch implementations ─────────────────────────────────────────────────
+// ── sctk handlers ────────────────────────────────────────────────────────────
 
-impl Dispatch<wl_registry::WlRegistry, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        registry: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
-        let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        else {
-            return;
-        };
-        match interface.as_str() {
-            "wl_compositor" => {
-                state.compositor = Some(registry.bind(name, version.min(6), qh, ()));
-            }
-            "wl_shm" => {
-                state.wl_shm = Some(registry.bind(name, version.min(1), qh, ()));
-            }
-            "xdg_wm_base" => {
-                state.xdg_wm_base = Some(registry.bind(name, version.min(5), qh, ()));
-            }
-            "wl_seat" => {
-                state.seat = Some(registry.bind(name, version.min(9), qh, ()));
-            }
-            "wp_viewporter" => {
-                state.viewporter = Some(registry.bind(name, version.min(1), qh, ()));
-            }
-            "wp_fractional_scale_manager_v1" => {
-                state.fractional_scale_manager = Some(registry.bind(name, version.min(1), qh, ()));
-            }
-            "wp_cursor_shape_manager_v1" => {
-                state.cursor_shape_manager = Some(registry.bind(name, version.min(1), qh, ()));
-                state.ensure_cursor_shape_device(qh);
-            }
-            #[cfg(feature = "decorations")]
-            "zxdg_decoration_manager_v1" => {
-                info!("compositor supports server-side decorations");
-                state.decoration_manager = Some(registry.bind(name, version.min(1), qh, ()));
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<wl_compositor::WlCompositor, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_compositor::WlCompositor,
-        _: wl_compositor::Event,
-        _: &(),
+impl CompositorHandler for WaylandState {
+    /// The integer scale for the surface: `wl_surface.preferred_buffer_scale`, or on
+    /// older compositors the largest scale of the outputs it is on, as sctk tracks it.
+    fn scale_factor_changed(
+        &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_shm::WlShm, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm::WlShm,
-        _: wl_shm::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_surface::WlSurface, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
         _: &wl_surface::WlSurface,
-        event: wl_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
+        factor: i32,
     ) {
-        if let wl_surface::Event::PreferredBufferScale { factor } = event
-            && factor > 0
-        {
+        if factor > 0 {
             let factor = factor as u32;
-            if state.scale.integer_scale != factor {
-                state.scale.integer_scale = factor;
-                state.sync_scale();
+            if self.scale.integer_scale != factor {
+                self.scale.integer_scale = factor;
+                self.sync_scale();
             }
         }
     }
-}
 
-impl Dispatch<wp_viewporter::WpViewporter, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_viewporter::WpViewporter,
-        _: wp_viewporter::Event,
-        _: &(),
+    fn transform_changed(
+        &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+
+    /// The frame callback a commit asked for fired.
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
+        self.frame_pending = false;
+    }
+
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
     ) {
     }
 }
 
-impl Dispatch<wp_viewport::WpViewport, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_viewport::WpViewport,
-        _: wp_viewport::Event,
-        _: &(),
+/// Outputs are tracked for the integer-scale fallback on compositors without
+/// `wl_surface.preferred_buffer_scale`; nothing else reads them.
+impl OutputHandler for WaylandState {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.output_state
+    }
+
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+}
+
+/// The toplevel's configures (sctk acknowledges them) and close request.
+impl WindowHandler for WaylandState {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
+        info!("compositor requested window close");
+        self.closed = true;
+    }
+
+    fn configure(
+        &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
+        _: &Window,
+        configure: WindowConfigure,
+        _: u32,
     ) {
+        let (width, height) = configure.new_size;
+        let lw = width.map_or(self.scale.logical_size.0, |w| w.get());
+        let lh = height.map_or(self.scale.logical_size.1, |h| h.get());
+        self.scale.logical_size = (lw.max(1), lh.max(1));
+        self.sync_scale();
+        if let Some(surface) = &self.surface {
+            surface.commit();
+        }
+        self.needs_redraw = true;
     }
 }
 
-impl Dispatch<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
-        _: wp_fractional_scale_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
+impl SeatHandler for WaylandState {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat_state
     }
-}
 
-impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &wp_fractional_scale_v1::WpFractionalScaleV1,
-        event: wp_fractional_scale_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
-            && scale > 0
-            && state.scale.fractional_scale_120 != Some(scale)
-        {
-            state.scale.fractional_scale_120 = Some(scale);
-            state.sync_scale();
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if self.seat.is_none() {
+            self.seat = Some(seat);
         }
     }
-}
 
-impl Dispatch<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
-        _: wp_cursor_shape_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
-        _: wp_cursor_shape_device_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        wm_base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            wm_base.pong(serial);
-        }
-    }
-}
-
-impl Dispatch<wl_seat::WlSeat, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        seat: &wl_seat::WlSeat,
-        event: wl_seat::Event,
-        _: &(),
+    fn new_capability(
+        &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
     ) {
-        if let wl_seat::Event::Capabilities {
-            capabilities: WEnum::Value(caps),
-        } = event
-        {
-            if caps.contains(wl_seat::Capability::Keyboard) && state.keyboard.is_none() {
-                state.keyboard = Some(seat.get_keyboard(qh, ()));
-            }
-            if caps.contains(wl_seat::Capability::Pointer) && state.pointer.is_none() {
-                state.pointer = Some(seat.get_pointer(qh, ()));
-                state.ensure_cursor_shape_device(qh);
+        if self.seat.get_or_insert_with(|| seat.clone()) != &seat {
+            return;
+        }
+        if capability == Capability::Keyboard && self.keyboard.is_none() {
+            self.keyboard = Some(seat.get_keyboard(qh, ()));
+        }
+        if capability == Capability::Pointer && self.pointer.is_none() {
+            match self.seat_state.get_pointer(qh, &seat) {
+                Ok(pointer) => {
+                    self.pointer = Some(pointer);
+                    self.ensure_cursor_shape_device(qh);
+                }
+                Err(e) => debug!("no pointer: {e}"),
             }
         }
     }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
+        if self.seat.as_ref() != Some(&seat) {
+            return;
+        }
+        if capability == Capability::Keyboard
+            && let Some(keyboard) = self.keyboard.take()
+        {
+            self.repeat.clear();
+            keyboard.release();
+        }
+        if capability == Capability::Pointer
+            && let Some(pointer) = self.pointer.take()
+        {
+            if let Some(device) = self.cursor_shape_device.take() {
+                device.destroy();
+            }
+            self.pointer_pressed = false;
+            self.cursor_shape.on_leave();
+            pointer.release();
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if self.seat.as_ref() == Some(&seat) {
+            self.seat = None;
+        }
+    }
 }
+
+/// Pointer frames (sctk groups the events of a `wl_pointer.frame`, and makes each
+/// event its own frame before `wl_pointer` v5).
+impl PointerHandler for WaylandState {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for event in events {
+            let (surface_x, surface_y) = event.position;
+            match event.kind {
+                PointerEventKind::Enter { serial } => {
+                    // Zooming before the first motion anchors on this position.
+                    self.pointer_pos = (surface_x, surface_y);
+                    let (s, shape) = self.cursor_shape.on_enter(serial);
+                    self.apply_cursor_shape(s, shape);
+                }
+                PointerEventKind::Leave { .. } => {
+                    // No release arrives for a press the compositor took away.
+                    self.pointer_pressed = false;
+                    self.cursor_shape.on_leave();
+                }
+                PointerEventKind::Press {
+                    button: BTN_LEFT, ..
+                }
+                | PointerEventKind::Release {
+                    button: BTN_LEFT, ..
+                } => {
+                    let pressed = matches!(event.kind, PointerEventKind::Press { .. });
+                    self.pointer_pressed = pressed;
+                    if let Some((s, shape)) = self.cursor_shape.on_left_button(pressed) {
+                        self.apply_cursor_shape(s, shape);
+                    }
+                    self.pending_events
+                        .push(InputEvent::PointerButton { pressed });
+                }
+                PointerEventKind::Motion { .. } => {
+                    if self.pointer_pressed {
+                        let (dx, dy) = self.scale.logical_to_physical(
+                            surface_x - self.pointer_pos.0,
+                            surface_y - self.pointer_pos.1,
+                        );
+                        self.pending_events
+                            .push(InputEvent::PointerMotion { dx, dy });
+                    }
+                    self.pointer_pos = (surface_x, surface_y);
+                }
+                PointerEventKind::Axis { vertical, .. } => {
+                    self.scroll.value += vertical.absolute;
+                    if vertical.value120 != 0 {
+                        *self.scroll.value120.get_or_insert(0) += vertical.value120;
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.finish_scroll();
+    }
+}
+
+impl ShmHandler for WaylandState {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for WaylandState {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(WaylandState);
+delegate_dispatch2!(WaylandState);
+
+// ── Raw dispatch: what sctk doesn't wrap ─────────────────────────────────────
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandState {
     fn event(
@@ -1006,150 +1037,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandState {
     }
 }
 
-impl Dispatch<wl_pointer::WlPointer, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        pointer: &wl_pointer::WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            wl_pointer::Event::Enter {
-                serial,
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                // Zooming before the first motion anchors on this position.
-                state.pointer_pos = (surface_x, surface_y);
-                let (s, shape) = state.cursor_shape.on_enter(serial);
-                state.apply_cursor_shape(s, shape);
-            }
-            wl_pointer::Event::Leave { .. } => {
-                // No release arrives for a press the compositor took away.
-                state.pointer_pressed = false;
-                state.cursor_shape.on_leave();
-            }
-            wl_pointer::Event::Button {
-                button: BTN_LEFT,
-                state: WEnum::Value(btn),
-                ..
-            } => {
-                let pressed = btn == wl_pointer::ButtonState::Pressed;
-                state.pointer_pressed = pressed;
-                if let Some((s, shape)) = state.cursor_shape.on_left_button(pressed) {
-                    state.apply_cursor_shape(s, shape);
-                }
-                state
-                    .pending_events
-                    .push(InputEvent::PointerButton { pressed });
-            }
-            wl_pointer::Event::Motion {
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                if state.pointer_pressed {
-                    let (dx, dy) = state.scale.logical_to_physical(
-                        surface_x - state.pointer_pos.0,
-                        surface_y - state.pointer_pos.1,
-                    );
-                    state
-                        .pending_events
-                        .push(InputEvent::PointerMotion { dx, dy });
-                }
-                state.pointer_pos = (surface_x, surface_y);
-            }
-            wl_pointer::Event::Axis {
-                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
-                value,
-                ..
-            } => {
-                state.scroll.value += value;
-                if pointer.version() < 5 {
-                    // No frame events before v5: every axis event stands alone.
-                    state.finish_scroll();
-                }
-            }
-            wl_pointer::Event::AxisValue120 {
-                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
-                value120,
-            } => {
-                *state.scroll.value120.get_or_insert(0) += value120;
-            }
-            wl_pointer::Event::Frame => state.finish_scroll(),
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<xdg_surface::XdgSurface, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        xdg_surf: &xdg_surface::XdgSurface,
-        event: xdg_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            xdg_surf.ack_configure(serial);
-            if let Some(surface) = &state.surface {
-                surface.commit();
-            }
-            state.needs_redraw = true;
-        }
-    }
-}
-
-impl Dispatch<xdg_toplevel::XdgToplevel, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &xdg_toplevel::XdgToplevel,
-        event: xdg_toplevel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            xdg_toplevel::Event::Configure { width, height, .. } => {
-                let lw = if width > 0 {
-                    width as u32
-                } else {
-                    state.scale.logical_size.0
-                };
-                let lh = if height > 0 {
-                    height as u32
-                } else {
-                    state.scale.logical_size.1
-                };
-                state.scale.logical_size = (lw.max(1), lh.max(1));
-                state.sync_scale();
-                state.needs_redraw = true;
-            }
-            xdg_toplevel::Event::Close => {
-                info!("compositor requested window close");
-                state.closed = true;
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<wl_shm_pool::WlShmPool, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm_pool::WlShmPool,
-        _: wl_shm_pool::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
+/// A buffer's release: its slot (the user data) can be drawn into again.
 impl Dispatch<wl_buffer::WlBuffer, usize> for WaylandState {
     fn event(
         state: &mut Self,
@@ -1165,43 +1053,25 @@ impl Dispatch<wl_buffer::WlBuffer, usize> for WaylandState {
     }
 }
 
-impl Dispatch<wl_callback::WlCallback, ()> for WaylandState {
+impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for WaylandState {
     fn event(
         state: &mut Self,
-        _: &wl_callback::WlCallback,
-        event: wl_callback::Event,
+        _: &wp_fractional_scale_v1::WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_callback::Event::Done { .. } = event {
-            state.frame_pending = false;
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
+            && scale > 0
+            && state.scale.fractional_scale_120 != Some(scale)
+        {
+            state.scale.fractional_scale_120 = Some(scale);
+            state.sync_scale();
         }
     }
 }
 
-#[cfg(feature = "decorations")]
-impl Dispatch<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
-        _: zxdg_decoration_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-#[cfg(feature = "decorations")]
-impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
-        _: zxdg_toplevel_decoration_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+wayland_client::delegate_noop!(WaylandState: ignore wp_viewporter::WpViewporter);
+wayland_client::delegate_noop!(WaylandState: ignore wp_viewport::WpViewport);
+wayland_client::delegate_noop!(WaylandState: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
